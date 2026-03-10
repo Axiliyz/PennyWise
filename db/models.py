@@ -61,6 +61,15 @@ class UserCategory(Base):
     type: Mapped[str] = mapped_column(String(7))  # income / expense
 
 
+class CategoryBudget(Base):
+    __tablename__ = "category_budgets"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"))
+    category: Mapped[str] = mapped_column(String(32))
+    monthly_limit: Mapped[float] = mapped_column(Float)
+
+
 class SummarySettings(Base):
     __tablename__ = "summary_settings"
 

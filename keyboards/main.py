@@ -40,6 +40,7 @@ def settings_kb(current_currency: str, has_limit: bool) -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text=f"Валюта: {current_currency}", callback_data="set_currency")],
             [InlineKeyboardButton(text=limit_text, callback_data="set_limit")],
             [InlineKeyboardButton(text="🏷 Мои категории", callback_data="open_categories")],
+            [InlineKeyboardButton(text="📊 Бюджеты по категориям", callback_data="open_budgets")],
             [InlineKeyboardButton(text="📬 Автосводка", callback_data="summary_settings")],
             [InlineKeyboardButton(text="🗑 Удалить последнюю запись", callback_data="delete_last")],
         ]
@@ -232,6 +233,55 @@ def import_confirm_kb(count: int, bank: str) -> InlineKeyboardMarkup:
             InlineKeyboardButton(text=f"✅ Импортировать {count} записей", callback_data="import_confirm"),
             InlineKeyboardButton(text="❌ Отмена", callback_data="import_cancel"),
         ],
+    ])
+
+
+# ---------- Category budgets ----------
+
+def budget_list_kb(budgets: list[dict], expense_cats: list[str]) -> InlineKeyboardMarkup:
+    """Show existing category budgets with option to add new ones.
+    budgets: [{"category": str, "limit": float, "spent": float}]
+    expense_cats: categories that don't have a budget yet
+    """
+    rows = []
+    for b in budgets:
+        pct = b["spent"] / b["limit"] * 100 if b["limit"] else 0
+        if pct >= 100:
+            icon = "🔴"
+        elif pct >= 80:
+            icon = "🟡"
+        else:
+            icon = "🟢"
+        rows.append([InlineKeyboardButton(
+            text=f"{icon} {b['category']}: {int(b['spent'])}/{int(b['limit'])}",
+            callback_data=f"bdg_view_{b['category'][:20]}",
+        )])
+    if expense_cats:
+        rows.append([InlineKeyboardButton(text="➕ Добавить бюджет", callback_data="bdg_add")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def budget_cat_picker_kb(cats: list[str]) -> InlineKeyboardMarkup:
+    """Pick a category to set budget for."""
+    rows = []
+    row = []
+    for cat in cats:
+        row.append(InlineKeyboardButton(text=cat, callback_data=f"bdg_setcat_{cat[:20]}"))
+        if len(row) == 3:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    rows.append([InlineKeyboardButton(text="◀️ Назад", callback_data="bdg_back")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def budget_detail_kb(category: str) -> InlineKeyboardMarkup:
+    """Detail view for a single category budget."""
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✏️ Изменить лимит", callback_data=f"bdg_edit_{category[:20]}")],
+        [InlineKeyboardButton(text="🗑 Удалить бюджет", callback_data=f"bdg_del_{category[:20]}")],
+        [InlineKeyboardButton(text="◀️ К списку", callback_data="bdg_back")],
     ])
 
 

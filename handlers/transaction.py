@@ -7,7 +7,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from sqlalchemy import select, func
 
 from db.engine import async_session
-from db.models import User, Transaction
+from db.models import User, Transaction, CategoryBudget
 from keyboards.main import confirm_transaction_kb, category_picker_kb, undo_kb, confirm_currency_kb, confirm_date_kb
 from services.ai_parser import parse_transaction, parse_receipt
 from services.voice import transcribe_voice
@@ -67,6 +67,38 @@ async def _get_today_expense(user_id: int, session) -> float:
         )
     )
     return q.scalar()
+
+
+async def _check_category_budget(user_id: int, category: str, session) -> str:
+    """Check if category budget is exceeded after saving a transaction."""
+    result = await session.execute(
+        select(CategoryBudget).where(
+            CategoryBudget.user_id == user_id,
+            CategoryBudget.category == category,
+        )
+    )
+    budget = result.scalar_one_or_none()
+    if not budget:
+        return ""
+
+    month_start = datetime.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    q = await session.execute(
+        select(func.coalesce(func.sum(Transaction.amount), 0)).where(
+            Transaction.user_id == user_id,
+            Transaction.type == "expense",
+            Transaction.category == category,
+            Transaction.created_at >= month_start,
+        )
+    )
+    spent = q.scalar()
+    remaining = budget.monthly_limit - spent
+    pct = spent / budget.monthly_limit * 100 if budget.monthly_limit else 0
+
+    if pct >= 100:
+        return f"\n🔴 Бюджет «{category}» превышен! ({int(spent)}/{int(budget.monthly_limit)})"
+    elif pct >= 80:
+        return f"\n🟡 Бюджет «{category}» почти исчерпан ({pct:.0f}%, осталось {int(max(remaining, 0))})"
+    return ""
 
 
 async def _check_limit(user: User, session) -> str:
@@ -246,6 +278,11 @@ async def txn_save(callback: CallbackQuery, state: FSMContext):
 
         today_total = await _get_today_expense(callback.from_user.id, session)
         limit_warning = await _check_limit(user, session)
+        cat_budget_warning = ""
+        if parsed["type"] == "expense":
+            cat_budget_warning = await _check_category_budget(
+                callback.from_user.id, parsed["category"], session
+            )
         await session.commit()
 
     await state.clear()
@@ -264,6 +301,7 @@ async def txn_save(callback: CallbackQuery, state: FSMContext):
     if parsed["type"] == "expense":
         text += f"\n\n💰 Расходы за сегодня: {format_amount(today_total, currency)}"
         text += limit_warning
+        text += cat_budget_warning
 
     await callback.message.edit_text(text, reply_markup=undo_kb(txn_id))
     await callback.answer()

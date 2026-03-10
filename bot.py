@@ -7,7 +7,7 @@ from aiogram.fsm.storage.redis import RedisStorage
 
 from config import BOT_TOKEN, REDIS_URL, SENTRY_DSN
 from db.engine import init_db
-from handlers import start, transaction, stats, export, settings, history, recurring, categories, help, import_csv
+from handlers import start, transaction, stats, export, settings, history, recurring, categories, help, import_csv, budget
 from services.scheduler import scheduler_loop
 
 logging.basicConfig(
@@ -40,6 +40,7 @@ async def main():
         export.router,
         settings.router,
         categories.router,
+        budget.router,
         import_csv.router,
         history.router,
         recurring.router,
