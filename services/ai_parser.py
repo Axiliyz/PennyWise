@@ -52,6 +52,7 @@ def _build_prompt(user_categories: list[dict] | None) -> str:
 
 
 async def parse_transaction(text: str, user_categories: list[dict] | None = None) -> dict | None:
+    text = text[:500]
     headers = {
         "Authorization": f"Bearer {OPENROUTER_API_KEY}",
         "Content-Type": "application/json",

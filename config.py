@@ -6,9 +6,12 @@ load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///data.db")
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+HF_TOKEN = os.getenv("HF_TOKEN")
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:////app/data/data.db")
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")
 SENTRY_DSN = os.getenv("SENTRY_DSN", "")
+ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1/chat/completions"
 AI_MODEL = "qwen/qwen3-vl-235b-a22b-instruct"

@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from db.engine import async_session
 from db.models import Transaction, User
-from utils.helpers import format_amount
+from utils.helpers import format_amount, family_txn_filter
 
 router = Router()
 
@@ -21,10 +21,13 @@ async def export_excel(message: Message):
     async with async_session() as session:
         user = await session.get(User, message.from_user.id)
         currency = user.currency if user else "RUB"
+        fm = user.family_mode if user else True
+
+        txn_filter = await family_txn_filter(message.from_user.id, session, family_mode=fm)
 
         rows = await session.execute(
             select(Transaction)
-            .where(Transaction.user_id == message.from_user.id)
+            .where(txn_filter)
             .order_by(Transaction.created_at.desc())
         )
         transactions = rows.scalars().all()

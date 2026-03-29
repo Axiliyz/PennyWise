@@ -8,7 +8,7 @@ from aiogram.types import BufferedInputFile
 from sqlalchemy import select
 
 from db.engine import async_session
-from db.models import RecurringPayment, SummarySettings, Transaction
+from db.models import RecurringPayment, ReminderSettings, SummarySettings, Transaction
 from services.summary import generate_summary
 
 logger = logging.getLogger(__name__)
@@ -121,6 +121,52 @@ async def send_scheduled_summaries(bot: Bot):
         await session.commit()
 
 
+# ---------- Напоминания о вводе ----------
+
+async def send_reminders(bot: Bot):
+    """Send evening reminders to users who haven't recorded any transactions today."""
+    now = datetime.now()
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    async with async_session() as session:
+        rows = await session.execute(select(ReminderSettings))
+        all_reminders = rows.scalars().all()
+
+        for r in all_reminders:
+            if not r.enabled:
+                continue
+            if now.hour < r.hour:
+                continue
+            # Don't send twice in the same day
+            if r.last_sent and r.last_sent >= today_start:
+                continue
+
+            # Check if user has any transactions today
+            txn_count = await session.execute(
+                select(Transaction.id).where(
+                    Transaction.user_id == r.user_id,
+                    Transaction.created_at >= today_start,
+                ).limit(1)
+            )
+            if txn_count.scalar_one_or_none() is not None:
+                # Has transactions today — no reminder needed
+                r.last_sent = now
+                continue
+
+            try:
+                await bot.send_message(
+                    r.user_id,
+                    "🔔 Вы сегодня не записали ни одной траты. Забыли?\n\n"
+                    "Напишите любую трату текстом или используйте ⚡ Шаблоны для быстрого ввода.",
+                )
+                r.last_sent = now
+                logger.info("Напоминание отправлено: user=%s", r.user_id)
+            except Exception as e:
+                logger.error("Ошибка отправки напоминания user=%s: %s", r.user_id, e)
+
+        await session.commit()
+
+
 # ---------- Главный цикл ----------
 
 async def scheduler_loop(bot: Bot):
@@ -128,6 +174,7 @@ async def scheduler_loop(bot: Bot):
         try:
             await process_recurring()
             await send_scheduled_summaries(bot)
+            await send_reminders(bot)
         except Exception as e:
             logger.error("Ошибка планировщика: %s", e)
         await asyncio.sleep(1800)  # каждые 30 минут

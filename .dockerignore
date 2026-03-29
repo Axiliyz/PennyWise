@@ -1,0 +1,9 @@
+.env
+.env.*
+data.db
+*.pdf
+__pycache__/
+*/__pycache__/
+.git/
+.gitignore
+.claude/

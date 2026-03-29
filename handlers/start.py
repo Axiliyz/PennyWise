@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from aiogram import Router
-from aiogram.filters import CommandStart
+from aiogram.filters import CommandStart, CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 from sqlalchemy import select, func
@@ -9,14 +9,32 @@ from sqlalchemy import select, func
 from db.engine import async_session
 from db.models import User, Transaction
 from keyboards.main import main_menu_kb
-from utils.helpers import format_amount, seed_default_categories, ensure_default_categories
+from utils.helpers import format_amount, seed_default_categories, ensure_default_categories, family_txn_filter
 
 router = Router()
 
 
 @router.message(CommandStart())
-async def cmd_start(message: Message, state: FSMContext):
+async def cmd_start(message: Message, state: FSMContext, command: CommandObject):
     await state.clear()
+
+    # Handle deep link: /start join_XXXX
+    if command.args and command.args.startswith("join_"):
+        code = command.args[5:]
+        if code:
+            # Ensure user exists before joining family
+            async with async_session() as session:
+                user = await session.get(User, message.from_user.id)
+                if not user:
+                    user = User(id=message.from_user.id, username=message.from_user.username)
+                    session.add(user)
+                    await session.flush()
+                    await seed_default_categories(user.id, session)
+                    await session.commit()
+            from handlers.family import handle_join_deeplink
+            await handle_join_deeplink(message, code)
+            return
+
     async with async_session() as session:
         user = await session.get(User, message.from_user.id)
         is_new = user is None
@@ -36,10 +54,11 @@ async def cmd_start(message: Message, state: FSMContext):
             await ensure_default_categories(user.id, session)
             currency = user.currency or "RUB"
             today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+            txn_filter = await family_txn_filter(user.id, session)
 
             exp_q = await session.execute(
                 select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-                    Transaction.user_id == user.id,
+                    txn_filter,
                     Transaction.type == "expense",
                     Transaction.created_at >= today_start,
                 )
@@ -48,7 +67,7 @@ async def cmd_start(message: Message, state: FSMContext):
 
             inc_q = await session.execute(
                 select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-                    Transaction.user_id == user.id,
+                    txn_filter,
                     Transaction.type == "income",
                     Transaction.created_at >= today_start,
                 )

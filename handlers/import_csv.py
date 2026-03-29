@@ -13,7 +13,7 @@ from keyboards.main import import_confirm_kb
 from services.csv_import import parse_csv, ImportedTransaction
 from services.pdf_import import parse_pdf, extract_pdf_text
 from services.ai_parser import parse_pdf_transactions
-from utils.helpers import format_amount, get_user_categories
+from utils.helpers import format_amount, get_user_categories, get_family_ids
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -61,6 +61,8 @@ async def _show_import_preview(
     async with async_session() as session:
         user = await session.get(User, user_id)
         currency = user.currency if user else "RUB"
+        family_ids = await get_family_ids(user_id, session)
+    in_family = len(family_ids) > 1
 
     expenses = [t for t in transactions if t.type == "expense"]
     incomes = [t for t in transactions if t.type == "income"]
@@ -110,9 +112,17 @@ async def _show_import_preview(
     await state.update_data(
         import_transactions=txn_dicts,
         import_bank=bank_name,
+        in_family=in_family,
+        is_family_txn=False,
     )
 
-    await waiting_msg.edit_text(text, reply_markup=import_confirm_kb(len(transactions), bank_name))
+    await waiting_msg.edit_text(
+        text,
+        reply_markup=import_confirm_kb(
+            len(transactions), bank_name,
+            in_family=in_family,
+        ),
+    )
 
 
 async def _download_document(message: Message, bot: Bot) -> bytes:
@@ -322,6 +332,7 @@ async def import_confirm(callback: CallbackQuery, state: FSMContext):
                 category=td["category"],
                 description=td["description"],
                 type=td["type"],
+                is_family=data.get("is_family_txn", False),
                 created_at=datetime.fromisoformat(td["date"]),
             )
             session.add(txn)
@@ -349,3 +360,20 @@ async def import_cancel(callback: CallbackQuery, state: FSMContext):
     await state.clear()
     await callback.message.edit_text("❌ Импорт отменён.")
     await callback.answer()
+
+
+@router.callback_query(ImportState.confirming, F.data == "import_toggle_family")
+async def import_toggle_family(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    new_val = not data.get("is_family_txn", False)
+    await state.update_data(is_family_txn=new_val)
+    txn_dicts = data["import_transactions"]
+    bank_name = data["import_bank"]
+    await callback.message.edit_reply_markup(
+        reply_markup=import_confirm_kb(
+            len(txn_dicts), bank_name,
+            in_family=True, is_family_txn=new_val,
+        )
+    )
+    label = "👨‍👩‍👧 В группу" if new_val else "👤 Личный"
+    await callback.answer(label)

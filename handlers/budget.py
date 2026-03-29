@@ -9,7 +9,7 @@ from sqlalchemy import select, func
 from db.engine import async_session
 from db.models import User, Transaction, CategoryBudget, UserCategory
 from keyboards.main import budget_list_kb, budget_cat_picker_kb, budget_detail_kb
-from utils.helpers import format_amount
+from utils.helpers import format_amount, get_family_ids, family_txn_filter
 
 router = Router()
 
@@ -19,21 +19,38 @@ class BudgetState(StatesGroup):
     editing_amount = State()
 
 
+def _budget_params(user_id: int, all_family_ids: list[int], in_family: bool, fm: bool):
+    """Return (search_user_ids, is_family_flag) for CategoryBudget queries."""
+    if in_family and fm:
+        return all_family_ids, True
+    return [user_id], False
+
+
 async def _get_budget_data(user_id: int):
-    """Return (budgets_with_spent, expense_cats_without_budget, currency)."""
+    """Return (budgets_with_spent, expense_cats_without_budget, currency, in_family, family_mode)."""
     month_start = datetime.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
     async with async_session() as session:
         user = await session.get(User, user_id)
         currency = user.currency if user else "RUB"
+        fm = user.family_mode if user else True
 
-        # All category budgets
+        all_family_ids = await get_family_ids(user_id, session, family_mode=True)
+        in_family = len(all_family_ids) > 1
+
+        txn_filter = await family_txn_filter(user_id, session, family_mode=fm)
+        search_ids, is_fam = _budget_params(user_id, all_family_ids, in_family, fm)
+
+        # Category budgets filtered by mode
         result = await session.execute(
-            select(CategoryBudget).where(CategoryBudget.user_id == user_id)
+            select(CategoryBudget).where(
+                CategoryBudget.user_id.in_(search_ids),
+                CategoryBudget.is_family == is_fam,
+            )
         )
         budgets = result.scalars().all()
 
-        # All expense categories
+        # All expense categories (always per-user)
         result = await session.execute(
             select(UserCategory.name).where(
                 UserCategory.user_id == user_id,
@@ -46,7 +63,7 @@ async def _get_budget_data(user_id: int):
         result = await session.execute(
             select(Transaction.category, func.coalesce(func.sum(Transaction.amount), 0))
             .where(
-                Transaction.user_id == user_id,
+                txn_filter,
                 Transaction.type == "expense",
                 Transaction.created_at >= month_start,
             )
@@ -66,7 +83,20 @@ async def _get_budget_data(user_id: int):
         })
     budget_data.sort(key=lambda x: x["category"])
 
-    return budget_data, cats_without_budget, currency
+    return budget_data, cats_without_budget, currency, in_family, fm
+
+
+def _mode_text(in_family: bool, fm: bool) -> str:
+    if not in_family:
+        return ""
+    return "\n👁 Режим: " + ("👨‍👩‍👧 группа" if fm else "👤 личное")
+
+
+def _list_text(budgets, in_family, fm):
+    text = f"📊 Бюджеты по категориям{_mode_text(in_family, fm)}\n\nЛимиты расходов на текущий месяц:"
+    if not budgets:
+        text += "\n\nПока нет бюджетов. Нажмите «Добавить» чтобы задать лимит."
+    return text
 
 
 # ---------- List ----------
@@ -74,7 +104,7 @@ async def _get_budget_data(user_id: int):
 @router.callback_query(F.data == "open_budgets")
 async def open_budgets(callback: CallbackQuery, state: FSMContext):
     await state.clear()
-    budgets, free_cats, currency = await _get_budget_data(callback.from_user.id)
+    budgets, free_cats, currency, in_family, fm = await _get_budget_data(callback.from_user.id)
 
     if not budgets and not free_cats:
         await callback.message.edit_text(
@@ -83,13 +113,9 @@ async def open_budgets(callback: CallbackQuery, state: FSMContext):
         await callback.answer()
         return
 
-    text = "📊 Бюджеты по категориям\n\nЛимиты расходов на текущий месяц:"
-    if not budgets:
-        text += "\n\nПока нет бюджетов. Нажмите «Добавить» чтобы задать лимит."
-
     await callback.message.edit_text(
-        text,
-        reply_markup=budget_list_kb(budgets, free_cats),
+        _list_text(budgets, in_family, fm),
+        reply_markup=budget_list_kb(budgets, free_cats, in_family, fm),
     )
     await callback.answer()
 
@@ -97,11 +123,11 @@ async def open_budgets(callback: CallbackQuery, state: FSMContext):
 @router.callback_query(F.data == "bdg_back")
 async def bdg_back(callback: CallbackQuery, state: FSMContext):
     await state.clear()
-    budgets, free_cats, currency = await _get_budget_data(callback.from_user.id)
-    text = "📊 Бюджеты по категориям\n\nЛимиты расходов на текущий месяц:"
-    if not budgets:
-        text += "\n\nПока нет бюджетов. Нажмите «Добавить» чтобы задать лимит."
-    await callback.message.edit_text(text, reply_markup=budget_list_kb(budgets, free_cats))
+    budgets, free_cats, currency, in_family, fm = await _get_budget_data(callback.from_user.id)
+    await callback.message.edit_text(
+        _list_text(budgets, in_family, fm),
+        reply_markup=budget_list_kb(budgets, free_cats, in_family, fm),
+    )
     await callback.answer()
 
 
@@ -109,7 +135,7 @@ async def bdg_back(callback: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data == "bdg_add")
 async def bdg_add_pick_cat(callback: CallbackQuery, state: FSMContext):
-    _, free_cats, _ = await _get_budget_data(callback.from_user.id)
+    _, free_cats, _, _, _ = await _get_budget_data(callback.from_user.id)
     if not free_cats:
         await callback.answer("Все категории уже имеют бюджет.", show_alert=True)
         return
@@ -145,11 +171,20 @@ async def bdg_set_amount(message: Message, state: FSMContext):
     category = data["budget_category"]
 
     async with async_session() as session:
+        user = await session.get(User, message.from_user.id)
+        currency = user.currency if user else "RUB"
+        fm = user.family_mode if user else True
+
+        all_family_ids = await get_family_ids(message.from_user.id, session, family_mode=True)
+        in_family = len(all_family_ids) > 1
+        search_ids, is_fam = _budget_params(message.from_user.id, all_family_ids, in_family, fm)
+
         # Check if already exists (race condition guard)
         result = await session.execute(
             select(CategoryBudget).where(
-                CategoryBudget.user_id == message.from_user.id,
+                CategoryBudget.user_id.in_(search_ids),
                 CategoryBudget.category == category,
+                CategoryBudget.is_family == is_fam,
             )
         )
         existing = result.scalar_one_or_none()
@@ -160,9 +195,8 @@ async def bdg_set_amount(message: Message, state: FSMContext):
                 user_id=message.from_user.id,
                 category=category,
                 monthly_limit=limit,
+                is_family=is_fam,
             ))
-        user = await session.get(User, message.from_user.id)
-        currency = user.currency if user else "RUB"
         await session.commit()
 
     await state.clear()
@@ -181,11 +215,19 @@ async def bdg_view(callback: CallbackQuery):
     async with async_session() as session:
         user = await session.get(User, callback.from_user.id)
         currency = user.currency if user else "RUB"
+        fm = user.family_mode if user else True
+
+        all_family_ids = await get_family_ids(callback.from_user.id, session, family_mode=True)
+        in_family = len(all_family_ids) > 1
+        search_ids, is_fam = _budget_params(callback.from_user.id, all_family_ids, in_family, fm)
+
+        txn_filter = await family_txn_filter(callback.from_user.id, session, family_mode=fm)
 
         result = await session.execute(
             select(CategoryBudget).where(
-                CategoryBudget.user_id == callback.from_user.id,
+                CategoryBudget.user_id.in_(search_ids),
                 CategoryBudget.category == category,
+                CategoryBudget.is_family == is_fam,
             )
         )
         budget = result.scalar_one_or_none()
@@ -195,7 +237,7 @@ async def bdg_view(callback: CallbackQuery):
 
         result = await session.execute(
             select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-                Transaction.user_id == callback.from_user.id,
+                txn_filter,
                 Transaction.type == "expense",
                 Transaction.category == category,
                 Transaction.created_at >= month_start,
@@ -257,19 +299,25 @@ async def bdg_edit_amount(message: Message, state: FSMContext):
     category = data["budget_category"]
 
     async with async_session() as session:
+        user = await session.get(User, message.from_user.id)
+        currency = user.currency if user else "RUB"
+        fm = user.family_mode if user else True
+
+        all_family_ids = await get_family_ids(message.from_user.id, session, family_mode=True)
+        in_family = len(all_family_ids) > 1
+        search_ids, is_fam = _budget_params(message.from_user.id, all_family_ids, in_family, fm)
+
         result = await session.execute(
             select(CategoryBudget).where(
-                CategoryBudget.user_id == message.from_user.id,
+                CategoryBudget.user_id.in_(search_ids),
                 CategoryBudget.category == category,
+                CategoryBudget.is_family == is_fam,
             )
         )
         budget = result.scalar_one_or_none()
         if budget:
             budget.monthly_limit = limit
             await session.commit()
-
-        user = await session.get(User, message.from_user.id)
-        currency = user.currency if user else "RUB"
 
     await state.clear()
     await message.answer(
@@ -284,10 +332,18 @@ async def bdg_delete(callback: CallbackQuery):
     category = callback.data[len("bdg_del_"):]
 
     async with async_session() as session:
+        user = await session.get(User, callback.from_user.id)
+        fm = user.family_mode if user else True
+
+        all_family_ids = await get_family_ids(callback.from_user.id, session, family_mode=True)
+        in_family = len(all_family_ids) > 1
+        search_ids, is_fam = _budget_params(callback.from_user.id, all_family_ids, in_family, fm)
+
         result = await session.execute(
             select(CategoryBudget).where(
-                CategoryBudget.user_id == callback.from_user.id,
+                CategoryBudget.user_id.in_(search_ids),
                 CategoryBudget.category == category,
+                CategoryBudget.is_family == is_fam,
             )
         )
         budget = result.scalar_one_or_none()
@@ -295,9 +351,33 @@ async def bdg_delete(callback: CallbackQuery):
             await session.delete(budget)
             await session.commit()
 
-    budgets, free_cats, currency = await _get_budget_data(callback.from_user.id)
+    budgets, free_cats, currency, in_family, fm = await _get_budget_data(callback.from_user.id)
     text = f"🗑 Бюджет «{category}» удалён.\n\n📊 Бюджеты по категориям:"
     if not budgets:
         text += "\n\nПока нет бюджетов."
-    await callback.message.edit_text(text, reply_markup=budget_list_kb(budgets, free_cats))
+    await callback.message.edit_text(text, reply_markup=budget_list_kb(budgets, free_cats, in_family, fm))
     await callback.answer("Удалено")
+
+
+# ---------- Family mode toggle ----------
+
+@router.callback_query(F.data == "fm_toggle_bdg")
+async def fm_toggle_bdg(callback: CallbackQuery, state: FSMContext):
+    async with async_session() as session:
+        user = await session.get(User, callback.from_user.id)
+        if not user:
+            await callback.answer()
+            return
+        user.family_mode = not user.family_mode
+        await session.commit()
+        new_mode = user.family_mode
+
+    await state.clear()
+    budgets, free_cats, currency, in_family, fm = await _get_budget_data(callback.from_user.id)
+
+    label = "👨‍👩‍👧 группа" if new_mode else "👤 личное"
+    await callback.answer(f"Режим: {label}")
+    await callback.message.edit_text(
+        _list_text(budgets, in_family, fm),
+        reply_markup=budget_list_kb(budgets, free_cats, in_family, fm),
+    )

@@ -15,6 +15,7 @@ class User(Base):
     username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     currency: Mapped[str] = mapped_column(String(3), default="RUB")
     monthly_limit: Mapped[float | None] = mapped_column(Float, nullable=True)
+    family_mode: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="user")
@@ -30,6 +31,7 @@ class Transaction(Base):
     category: Mapped[str] = mapped_column(String(32))
     description: Mapped[str | None] = mapped_column(String(256), nullable=True)
     type: Mapped[str] = mapped_column(String(7))  # income / expense
+    is_family: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     user: Mapped["User"] = relationship(back_populates="transactions")
@@ -61,6 +63,25 @@ class UserCategory(Base):
     type: Mapped[str] = mapped_column(String(7))  # income / expense
 
 
+class FamilyGroup(Base):
+    __tablename__ = "family_groups"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(64), default="Семья")
+    invite_code: Mapped[str] = mapped_column(String(16), unique=True)
+    owner_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class FamilyMember(Base):
+    __tablename__ = "family_members"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("family_groups.id"))
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), unique=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class CategoryBudget(Base):
     __tablename__ = "category_budgets"
 
@@ -68,6 +89,7 @@ class CategoryBudget(Base):
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"))
     category: Mapped[str] = mapped_column(String(32))
     monthly_limit: Mapped[float] = mapped_column(Float)
+    is_family: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class SummarySettings(Base):
@@ -78,4 +100,24 @@ class SummarySettings(Base):
     period: Mapped[str] = mapped_column(String(10), default="weekly")   # weekly / monthly
     day: Mapped[int] = mapped_column(default=0)                         # 0=пн для weekly, 1-31 для monthly
     hour: Mapped[int] = mapped_column(default=9)                        # час отправки
+    last_sent: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class QuickTemplate(Base):
+    __tablename__ = "quick_templates"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"))
+    amount: Mapped[float] = mapped_column(Float)
+    category: Mapped[str] = mapped_column(String(32))
+    description: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    type: Mapped[str] = mapped_column(String(7))  # income / expense
+
+
+class ReminderSettings(Base):
+    __tablename__ = "reminder_settings"
+
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    hour: Mapped[int] = mapped_column(default=21)                       # час напоминания (по умолчанию 21:00)
     last_sent: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

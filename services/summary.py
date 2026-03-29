@@ -6,7 +6,7 @@ from sqlalchemy import select, func
 from db.engine import async_session
 from db.models import User, Transaction
 from services.charts import generate_pie_chart
-from utils.helpers import format_amount
+from utils.helpers import format_amount, family_txn_filter
 
 
 async def generate_summary(user_id: int, period: str) -> tuple[str, io.BytesIO | None]:
@@ -24,11 +24,14 @@ async def generate_summary(user_id: int, period: str) -> tuple[str, io.BytesIO |
     async with async_session() as session:
         user = await session.get(User, user_id)
         currency = user.currency if user else "RUB"
+        fm = user.family_mode if user else True
+
+        txn_filter = await family_txn_filter(user_id, session, family_mode=fm)
 
         expense_rows = await session.execute(
             select(Transaction.category, func.sum(Transaction.amount))
             .where(
-                Transaction.user_id == user_id,
+                txn_filter,
                 Transaction.type == "expense",
                 Transaction.created_at >= start,
             )
@@ -38,7 +41,7 @@ async def generate_summary(user_id: int, period: str) -> tuple[str, io.BytesIO |
 
         income_q = await session.execute(
             select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-                Transaction.user_id == user_id,
+                txn_filter,
                 Transaction.type == "income",
                 Transaction.created_at >= start,
             )

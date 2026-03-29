@@ -8,8 +8,8 @@ from sqlalchemy import select, func
 
 from db.engine import async_session
 from db.models import User, Transaction
-from keyboards.main import edit_txn_field_kb, edit_cat_kb
-from utils.helpers import format_amount, get_user_categories
+from keyboards.main import edit_txn_field_kb, edit_cat_kb, history_detail_kb, del_confirm_kb, history_number_buttons
+from utils.helpers import format_amount, get_user_categories, get_family_ids, family_txn_filter
 
 router = Router()
 
@@ -53,18 +53,20 @@ def _filter_rows(flt: str) -> list:
     return [type_row, period_row]
 
 
-def history_kb(transactions: list, page: int, total: int, flt: str = "aa") -> InlineKeyboardMarkup:
+def history_kb(
+    transactions: list,
+    page: int,
+    total: int,
+    flt: str = "aa",
+    in_family: bool = False,
+    family_mode: bool = True,
+) -> InlineKeyboardMarkup:
     rows = _filter_rows(flt)
+    if in_family:
+        label = "👤 Личный режим" if not family_mode else "👨‍👩‍👧 Режим группы"
+        rows.append([InlineKeyboardButton(text=label, callback_data=f"fm_toggle_hist_{flt}")])
 
-    edit_row, del_row = [], []
-    for i, txn in enumerate(transactions, start=1):
-        edit_row.append(InlineKeyboardButton(text=f"✏️ {i}", callback_data=f"edit_txn_{txn.id}_{page}_{flt}"))
-        del_row.append(InlineKeyboardButton(text=f"🗑 {i}", callback_data=f"del_txn_{txn.id}_{page}_{flt}"))
-        if len(edit_row) == 5:
-            rows.extend([edit_row, del_row])
-            edit_row, del_row = [], []
-    if edit_row:
-        rows.extend([edit_row, del_row])
+    rows.extend(history_number_buttons(transactions, page, flt))
 
     nav = []
     if page > 0:
@@ -77,9 +79,13 @@ def history_kb(transactions: list, page: int, total: int, flt: str = "aa") -> In
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def _filter_only_kb(flt: str) -> InlineKeyboardMarkup:
+def _filter_only_kb(flt: str, in_family: bool = False, family_mode: bool = True) -> InlineKeyboardMarkup:
     """Keyboard with only filter rows — shown when no records match the filter."""
-    return InlineKeyboardMarkup(inline_keyboard=_filter_rows(flt))
+    rows = _filter_rows(flt)
+    if in_family:
+        label = "👤 Личный режим" if not family_mode else "👨‍👩‍👧 Режим группы"
+        rows.append([InlineKeyboardButton(text=label, callback_data=f"fm_toggle_hist_{flt}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 # ---------- Helpers ----------
@@ -91,8 +97,13 @@ async def render_history(user_id: int, page: int, flt: str = "aa") -> tuple[str,
     async with async_session() as session:
         user = await session.get(User, user_id)
         currency = user.currency if user else "RUB"
+        fm = user.family_mode if user else True
 
-        conditions = [Transaction.user_id == user_id]
+        all_family_ids = await get_family_ids(user_id, session, family_mode=True)
+        in_family = len(all_family_ids) > 1
+
+        txn_filter = await family_txn_filter(user_id, session, family_mode=fm)
+        conditions = [txn_filter]
         if tc == "e":
             conditions.append(Transaction.type == "expense")
         elif tc == "i":
@@ -108,12 +119,14 @@ async def render_history(user_id: int, page: int, flt: str = "aa") -> tuple[str,
         total = total_q.scalar()
 
         if total == 0:
-            if flt == "aa":
+            if flt == "aa" and not in_family:
                 return "У тебя пока нет записей.", None, False
+            if flt == "aa" and in_family:
+                return "У тебя пока нет записей.", _filter_only_kb(flt, in_family, fm), False
             type_l   = {"a": "",         "e": "расходов", "i": "доходов"}[tc]
             period_l = {"a": "",         "m": "за этот месяц", "w": "за эту неделю"}[pc]
             desc = " ".join(p for p in [type_l, period_l] if p) or "по фильтру"
-            return f"Записей {desc} нет.", _filter_only_kb(flt), False
+            return f"Записей {desc} нет.", _filter_only_kb(flt, in_family, fm), False
 
         # Clamp page in case records were deleted
         max_page = (total - 1) // PAGE_SIZE
@@ -128,19 +141,31 @@ async def render_history(user_id: int, page: int, flt: str = "aa") -> tuple[str,
         )
         transactions = rows.scalars().all()
 
+        # Build user_id→name map for family display
+        author_map = {}
+        if in_family:
+            for fm_id in all_family_ids:
+                u = await session.get(User, fm_id)
+                if u:
+                    author_map[fm_id] = u.username or str(fm_id)
+
     pages = (total + PAGE_SIZE - 1) // PAGE_SIZE
-    lines = [f"📋 История (стр. {page + 1}/{pages})"]
+    mode_hint = ""
+    if in_family:
+        mode_hint = " · " + ("👨‍👩‍👧 группа" if fm else "👤 личное")
+    lines = [f"📋 История (стр. {page + 1}/{pages}){mode_hint}"]
     if flt != "aa":
         lines.append(f"Фильтр: {_TYPE_LABELS[tc]} · {_PERIOD_LABELS[pc]}")
-    lines.append("✏️ — редактировать · 🗑 — удалить\n")
+    lines.append("Нажми номер для подробностей\n")
 
     for i, txn in enumerate(transactions, start=1):
         emoji = "📉" if txn.type == "expense" else "📈"
         date = txn.created_at.strftime("%d %b")
         desc = f" · {txn.description}" if txn.description else ""
-        lines.append(f"{i}. {emoji} {date} · {txn.category} — {format_amount(txn.amount, currency)}{desc}")
+        author = f" (@{author_map[txn.user_id]})" if in_family and fm and txn.user_id in author_map else ""
+        lines.append(f"{i}. {emoji} {date} · {txn.category} — {format_amount(txn.amount, currency)}{desc}{author}")
 
-    return "\n".join(lines), history_kb(transactions, page, total, flt), True
+    return "\n".join(lines), history_kb(transactions, page, total, flt, in_family, fm), True
 
 
 async def _txn_edit_text(txn: Transaction, currency: str) -> str:
@@ -175,7 +200,11 @@ async def history_filter(callback: CallbackQuery):
 @router.callback_query(F.data.startswith("hp_"))
 async def history_page_filtered(callback: CallbackQuery):
     parts = callback.data.split("_")
-    page = int(parts[1])
+    try:
+        page = int(parts[1])
+    except (IndexError, ValueError):
+        await callback.answer("Некорректный запрос.", show_alert=True)
+        return
     flt = parts[2] if len(parts) > 2 else "aa"
     text, kb, _ = await render_history(callback.from_user.id, page, flt)
     await callback.message.edit_text(text, reply_markup=kb)
@@ -184,17 +213,106 @@ async def history_page_filtered(callback: CallbackQuery):
 
 @router.callback_query(F.data.startswith("hist_page_"))
 async def history_page_legacy(callback: CallbackQuery):
-    page = int(callback.data.split("_")[2])
+    try:
+        page = int(callback.data.split("_")[2])
+    except (IndexError, ValueError):
+        await callback.answer("Некорректный запрос.", show_alert=True)
+        return
     text, kb, _ = await render_history(callback.from_user.id, page)
     await callback.message.edit_text(text, reply_markup=kb)
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("hd_"))
+async def history_detail(callback: CallbackQuery):
+    """Show transaction detail card when user taps a numbered button."""
+    parts = callback.data.split("_")
+    try:
+        txn_id = int(parts[1])
+        page = int(parts[2])
+    except (IndexError, ValueError):
+        await callback.answer("Некорректный запрос.", show_alert=True)
+        return
+    flt = parts[3] if len(parts) > 3 else "aa"
+
+    async with async_session() as session:
+        txn = await session.get(Transaction, txn_id)
+        if not txn:
+            await callback.answer("Запись не найдена.", show_alert=True)
+            return
+
+        # Ownership check: user must own the txn or be in the same family group
+        family_ids = await get_family_ids(callback.from_user.id, session, family_mode=True)
+        if txn.user_id not in family_ids:
+            await callback.answer("Запись не найдена.", show_alert=True)
+            return
+
+        user = await session.get(User, callback.from_user.id)
+        currency = user.currency if user else "RUB"
+
+    emoji = "📉 Расход" if txn.type == "expense" else "📈 Доход"
+    date = txn.created_at.strftime("%d %b %H:%M")
+    desc = f"\n📝 {txn.description}" if txn.description else ""
+
+    text = (
+        f"{emoji} · {date}\n\n"
+        f"🏷 {txn.category}\n"
+        f"💰 {format_amount(txn.amount, currency)}"
+        f"{desc}"
+    )
+
+    own = txn.user_id == callback.from_user.id
+    await callback.message.edit_text(
+        text,
+        reply_markup=history_detail_kb(txn_id, page, flt) if own else _back_only_kb(page, flt),
+    )
+    await callback.answer()
+
+
+def _back_only_kb(page: int, flt: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="◀️ К списку", callback_data=f"hp_{page}_{flt}")],
+    ])
+
+
+@router.callback_query(F.data.startswith("del_confirm_"))
+async def del_confirm_show(callback: CallbackQuery):
+    """Show deletion confirmation for a transaction."""
+    parts = callback.data.split("_")
+    try:
+        txn_id = int(parts[2])
+        page = int(parts[3])
+    except (IndexError, ValueError):
+        await callback.answer("Некорректный запрос.", show_alert=True)
+        return
+    flt = parts[4] if len(parts) > 4 else "aa"
+
+    async with async_session() as session:
+        txn = await session.get(Transaction, txn_id)
+        if not txn or txn.user_id != callback.from_user.id:
+            await callback.answer("Запись не найдена.", show_alert=True)
+            return
+        user = await session.get(User, callback.from_user.id)
+        currency = user.currency if user else "RUB"
+
+    emoji = "📉" if txn.type == "expense" else "📈"
+    text = (
+        f"Удалить эту запись?\n\n"
+        f"{emoji} {txn.category} — {format_amount(txn.amount, currency)}"
+    )
+    await callback.message.edit_text(text, reply_markup=del_confirm_kb(txn_id, page, flt))
     await callback.answer()
 
 
 @router.callback_query(F.data.startswith("del_txn_"))
 async def delete_transaction(callback: CallbackQuery):
     parts = callback.data.split("_")
-    txn_id = int(parts[2])
-    page = int(parts[3])
+    try:
+        txn_id = int(parts[2])
+        page = int(parts[3])
+    except (IndexError, ValueError):
+        await callback.answer("Некорректный запрос.", show_alert=True)
+        return
     flt = parts[4] if len(parts) > 4 else "aa"
 
     async with async_session() as session:
@@ -215,8 +333,12 @@ async def delete_transaction(callback: CallbackQuery):
 @router.callback_query(F.data.startswith("edit_txn_"))
 async def edit_txn_start(callback: CallbackQuery, state: FSMContext):
     parts = callback.data.split("_")
-    txn_id = int(parts[2])
-    page = int(parts[3])
+    try:
+        txn_id = int(parts[2])
+        page = int(parts[3])
+    except (IndexError, ValueError):
+        await callback.answer("Некорректный запрос.", show_alert=True)
+        return
     flt = parts[4] if len(parts) > 4 else "aa"
 
     async with async_session() as session:
@@ -378,3 +500,23 @@ async def edit_choosing_stray(message: Message):
 @router.message(EditTxnState.editing_category, F.text, ~F.text.startswith("/"))
 async def edit_category_stray(message: Message):
     await message.answer("Выбери категорию из кнопок выше.")
+
+
+# ---------- Family mode toggle ----------
+
+@router.callback_query(F.data.startswith("fm_toggle_hist_"))
+async def fm_toggle_hist(callback: CallbackQuery):
+    flt = callback.data[len("fm_toggle_hist_"):]
+    if len(flt) != 2:
+        flt = "aa"
+
+    async with async_session() as session:
+        user = await session.get(User, callback.from_user.id)
+        if user:
+            user.family_mode = not user.family_mode
+            await session.commit()
+
+    new_label = "👨‍👩‍👧 группа" if (user and user.family_mode) else "👤 личное"
+    await callback.answer(f"Режим: {new_label}")
+    text, kb, _ = await render_history(callback.from_user.id, 0, flt)
+    await callback.message.edit_text(text, reply_markup=kb)

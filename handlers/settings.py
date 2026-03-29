@@ -5,11 +5,12 @@ from aiogram.types import Message, CallbackQuery
 from sqlalchemy import select, desc
 
 from db.engine import async_session
-from db.models import User, Transaction, SummarySettings
+from db.models import User, Transaction, SummarySettings, ReminderSettings, FamilyMember
 from keyboards.main import (
     settings_kb, currency_kb,
     summary_settings_kb, summary_period_kb, summary_day_kb, summary_hour_kb,
     delete_last_preview_kb,
+    reminder_settings_kb, reminder_hour_kb,
 )
 from utils.helpers import format_amount
 
@@ -20,14 +21,28 @@ class LimitState(StatesGroup):
     waiting_for_limit = State()
 
 
+def _settings_text(currency: str, user) -> str:
+    has_limit = bool(user and user.monthly_limit)
+    limit_str = format_amount(user.monthly_limit, currency) if has_limit else "не задан"
+    return (
+        "⚙️ <b>Настройки</b>\n\n"
+        f"💱 Валюта: {currency}\n"
+        f"💰 Лимит: {limit_str}/мес"
+    )
+
+
 @router.message(F.text == "⚙️ Настройки")
 async def settings_menu(message: Message):
     async with async_session() as session:
         user = await session.get(User, message.from_user.id)
         currency = user.currency if user else "RUB"
         has_limit = bool(user and user.monthly_limit)
+        fm = await session.execute(
+            select(FamilyMember).where(FamilyMember.user_id == message.from_user.id)
+        )
+        in_family = fm.scalar_one_or_none() is not None
 
-    await message.answer("⚙️ Настройки:", reply_markup=settings_kb(currency, has_limit))
+    await message.answer(_settings_text(currency, user), reply_markup=settings_kb(currency, has_limit, in_family), parse_mode="HTML")
 
 
 @router.callback_query(F.data == "set_currency")
@@ -47,10 +62,14 @@ async def currency_selected(callback: CallbackQuery):
             await session.commit()
         else:
             has_limit = False
+        fm = await session.execute(
+            select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id)
+        )
+        in_family = fm.scalar_one_or_none() is not None
 
     await callback.message.edit_text(
         f"✅ Валюта изменена на {currency}\n\n⚙️ Настройки:",
-        reply_markup=settings_kb(currency, has_limit),
+        reply_markup=settings_kb(currency, has_limit, in_family),
     )
     await callback.answer()
 
@@ -184,6 +203,66 @@ async def sum_set_hour(callback: CallbackQuery):
     await callback.answer()
 
 
+# ---------- Reminder settings ----------
+
+async def _get_or_create_reminder(session, user_id: int) -> "ReminderSettings":
+    r = await session.get(ReminderSettings, user_id)
+    if not r:
+        r = ReminderSettings(user_id=user_id)
+        session.add(r)
+        await session.flush()
+    return r
+
+
+@router.callback_query(F.data == "reminder_settings")
+async def reminder_settings_menu(callback: CallbackQuery):
+    async with async_session() as session:
+        r = await _get_or_create_reminder(session, callback.from_user.id)
+        await session.commit()
+
+    await callback.message.edit_text(
+        "🔔 Напоминания\n\n"
+        "Бот напомнит вечером, если вы сегодня не записали ни одной траты.",
+        reply_markup=reminder_settings_kb(r.enabled, r.hour),
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "rem_toggle")
+async def rem_toggle(callback: CallbackQuery):
+    async with async_session() as session:
+        r = await _get_or_create_reminder(session, callback.from_user.id)
+        r.enabled = not r.enabled
+        await session.commit()
+
+    await callback.message.edit_reply_markup(
+        reply_markup=reminder_settings_kb(r.enabled, r.hour)
+    )
+    await callback.answer("Включено" if r.enabled else "Выключено")
+
+
+@router.callback_query(F.data == "rem_hour")
+async def rem_hour_menu(callback: CallbackQuery):
+    await callback.message.edit_reply_markup(reply_markup=reminder_hour_kb())
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("rem_set_hour_"))
+async def rem_set_hour(callback: CallbackQuery):
+    hour = int(callback.data.split("_")[3])
+    async with async_session() as session:
+        r = await _get_or_create_reminder(session, callback.from_user.id)
+        r.hour = hour
+        await session.commit()
+
+    await callback.message.edit_reply_markup(
+        reply_markup=reminder_settings_kb(r.enabled, r.hour)
+    )
+    await callback.answer()
+
+
+# ---------- Delete last ----------
+
 @router.callback_query(F.data == "delete_last")
 async def delete_last(callback: CallbackQuery):
     async with async_session() as session:
@@ -244,6 +323,10 @@ async def settings_back(callback: CallbackQuery):
         user = await session.get(User, callback.from_user.id)
         currency = user.currency if user else "RUB"
         has_limit = bool(user and user.monthly_limit)
+        fm = await session.execute(
+            select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id)
+        )
+        in_family = fm.scalar_one_or_none() is not None
 
-    await callback.message.edit_text("⚙️ Настройки:", reply_markup=settings_kb(currency, has_limit))
+    await callback.message.edit_text(_settings_text(currency, user), reply_markup=settings_kb(currency, has_limit, in_family), parse_mode="HTML")
     await callback.answer()
