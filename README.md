@@ -69,7 +69,3 @@ db/                 # SQLAlchemy модели и engine
 keyboards/
 utils/
 ```
-
-## Лицензия
-
-Private project
