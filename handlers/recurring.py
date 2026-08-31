@@ -11,6 +11,7 @@ from db.engine import async_session
 from db.models import RecurringPayment
 from services.ai_parser import parse_transaction
 from services.scheduler import compute_next_run
+from services.limits import check_recurring_limit, recurring_limit_message
 from keyboards.main import rec_delete_confirm_kb, rec_info_kb
 from utils.helpers import format_amount, get_user_categories
 
@@ -93,6 +94,11 @@ async def show_recurring(message: Message):
 
 @router.callback_query(F.data == "rec_add")
 async def rec_add_start(callback: CallbackQuery, state: FSMContext):
+    allowed, count, limit = await check_recurring_limit(callback.from_user.id)
+    if not allowed:
+        await callback.message.answer(recurring_limit_message(count, limit))
+        await callback.answer()
+        return
     await callback.message.answer(
         "Напиши платёж как обычно:\n"
         "Например: «Аренда 30000» или «Зарплата 120000»"

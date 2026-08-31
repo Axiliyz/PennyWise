@@ -4,9 +4,37 @@ import logging
 
 import httpx
 
-from config import OPENROUTER_API_KEY, OPENROUTER_BASE_URL, AI_MODEL
+from config import (
+    OPENROUTER_API_KEY, OPENROUTER_BASE_URL, AI_MODEL,
+    GROQ_API_KEY, GROQ_BASE_URL, GROQ_MODEL,
+)
 
 logger = logging.getLogger(__name__)
+
+# Reusable HTTP clients — avoid connection setup overhead per request
+_groq_client: httpx.AsyncClient | None = None
+_openrouter_client: httpx.AsyncClient | None = None
+
+
+def _get_groq_client() -> httpx.AsyncClient:
+    global _groq_client
+    if _groq_client is None or _groq_client.is_closed:
+        _groq_client = httpx.AsyncClient(
+            headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+            timeout=10,
+        )
+    return _groq_client
+
+
+def _get_openrouter_client() -> httpx.AsyncClient:
+    global _openrouter_client
+    if _openrouter_client is None or _openrouter_client.is_closed:
+        _openrouter_client = httpx.AsyncClient(
+            headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "Content-Type": "application/json"},
+            timeout=30,
+        )
+    return _openrouter_client
+
 
 DEFAULT_CATEGORIES = [
     "Еда", "Транспорт", "Жилье", "Развлечения",
@@ -35,56 +63,84 @@ def _build_prompt(user_categories: list[dict] | None) -> str:
         )
 
     return (
-        f"Ты финансовый ассистент. Твоя задача — извлечь из текста данные о транзакции в формате JSON.\n"
+        f"Извлеки транзакции из текста. Верни ТОЛЬКО JSON-массив, без обёртки.\n"
         f"{cat_section}\n"
-        f"Выбирай категорию строго из списка выше. Если не подходит ни одна — используй 'Прочее'.\n"
-        f"Если тип транзакции не ясен, по умолчанию считай расходом (expense).\n"
-        f"Доходы (income) — это: зарплата, аванс, премия, бонус, стипендия, пенсия, пособие, алименты, "
-        f"фриланс, подработка, дивиденды, проценты, кэшбэк, возврат, возврат денег, выручка, доход, "
-        f"прибыль, гонорар, вознаграждение, получил, пришло, перевод мне, подарок деньгами.\n"
-        f"Расходы (expense) — всё остальное, включая переводы другим людям.\n"
-        f"ВАЖНО про переводы:\n"
-        f"- Если кто-то перевёл ТЕБЕ деньги (входящий перевод, получение) → type=income, category=\"Перевод мне\"\n"
-        f"- Если ТЫ перевёл кому-то деньги (исходящий перевод, отправка) → type=expense, category=\"Перевод от меня\"\n\n"
-        f"Верни ТОЛЬКО валидный JSON без markdown-обёртки, без ```json```, просто чистый JSON:\n"
-        f'{{"amount": число, "category": "строка", "description": "краткое описание", "type": "expense" или "income"}}'
+        f"Категория строго из списка. Если не подходит — \"Прочее\".\n"
+        f"income: зарплата, премия, кэшбэк, возврат, получил, перевод мне.\n"
+        f"expense: всё остальное. Перевод кому-то → expense, category=\"Перевод от меня\".\n"
+        f"Входящий перевод → income, category=\"Перевод мне\".\n"
+        f"По умолчанию type=expense.\n"
+        f"Если в тексте несколько транзакций — верни все.\n"
+        f'[{{"amount": число, "category": "строка", "description": "кратко", "type": "expense"|"income"}}]'
     )
 
 
-async def parse_transaction(text: str, user_categories: list[dict] | None = None) -> dict | None:
-    text = text[:500]
-    headers = {
-        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-        "Content-Type": "application/json",
-    }
-    payload = {
-        "model": AI_MODEL,
-        "messages": [
-            {"role": "system", "content": _build_prompt(user_categories)},
-            {"role": "user", "content": text},
-        ],
-        "temperature": 0.1,
-    }
-
+async def _call_llm(url: str, api_key: str, model: str, messages: list, timeout: int = 15) -> str | None:
+    """Unified LLM call — returns content string or None."""
+    payload = {"model": model, "messages": messages, "temperature": 0.1}
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.post(OPENROUTER_BASE_URL, json=payload, headers=headers)
-            resp.raise_for_status()
-
-        data = resp.json()
-        content = data["choices"][0]["message"]["content"].strip()
-
-        # Убираем markdown-обёртку если LLM всё-таки добавила
+        # Use persistent clients for known providers, fallback to one-shot
+        if api_key == GROQ_API_KEY and GROQ_API_KEY:
+            client = _get_groq_client()
+            resp = await client.post(url, json=payload, timeout=timeout)
+        elif api_key == OPENROUTER_API_KEY:
+            client = _get_openrouter_client()
+            resp = await client.post(url, json=payload, timeout=timeout)
+        else:
+            headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+            async with httpx.AsyncClient(timeout=timeout) as c:
+                resp = await c.post(url, json=payload, headers=headers)
+        resp.raise_for_status()
+        content = resp.json()["choices"][0]["message"]["content"].strip()
+        # Strip markdown wrapper if LLM added one
         if content.startswith("```"):
             content = content.split("\n", 1)[1]
             content = content.rsplit("```", 1)[0].strip()
-
-        result = json.loads(content)
-        return _validate_parsed(result, user_categories, fallback_desc=text)
-
+        return content
     except Exception as e:
-        logger.error("AI parse error: %s", e)
+        logger.error("LLM call error (%s): %s", model, e)
         return None
+
+
+async def parse_transaction(text: str, user_categories: list[dict] | None = None) -> list[dict] | None:
+    """Parse one or more transactions from text. Returns a list of validated dicts."""
+    text = text[:500]
+    messages = [
+        {"role": "system", "content": _build_prompt(user_categories)},
+        {"role": "user", "content": text},
+    ]
+
+    # 1. Try Groq first — fast (< 1 sec)
+    content = None
+    if GROQ_API_KEY:
+        content = await _call_llm(GROQ_BASE_URL, GROQ_API_KEY, GROQ_MODEL, messages, timeout=10)
+
+    # 2. Fallback to OpenRouter
+    if not content:
+        content = await _call_llm(OPENROUTER_BASE_URL, OPENROUTER_API_KEY, AI_MODEL, messages, timeout=30)
+
+    if not content:
+        return None
+
+    try:
+        result = json.loads(content)
+    except json.JSONDecodeError as e:
+        logger.error("JSON parse error: %s — content: %s", e, content[:200])
+        return None
+
+    # Normalize: single dict → list
+    if isinstance(result, dict):
+        result = [result]
+    if not isinstance(result, list):
+        return None
+
+    validated = []
+    for item in result:
+        v = _validate_parsed(item, user_categories, fallback_desc=text if len(result) == 1 else "")
+        if v:
+            validated.append(v)
+
+    return validated or None
 
 
 def _build_receipt_prompt(user_categories: list[dict] | None) -> str:
@@ -157,39 +213,28 @@ async def parse_pdf_transactions(
     pdf_text: str, user_categories: list[dict] | None = None,
 ) -> list[dict] | None:
     """Extract all transactions from bank statement text using AI."""
-    headers = {
-        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-        "Content-Type": "application/json",
-    }
-
     # Truncate very long PDFs to avoid token limits
     max_chars = 15000
     if len(pdf_text) > max_chars:
         pdf_text = pdf_text[:max_chars] + "\n\n[... текст обрезан ...]"
 
-    payload = {
-        "model": AI_MODEL,
-        "messages": [
-            {"role": "system", "content": _build_pdf_prompt(user_categories)},
-            {"role": "user", "content": pdf_text},
-        ],
-        "temperature": 0.1,
-    }
+    messages = [
+        {"role": "system", "content": _build_pdf_prompt(user_categories)},
+        {"role": "user", "content": pdf_text},
+    ]
+
+    # Try Groq first (fast), fallback to OpenRouter
+    content = None
+    if GROQ_API_KEY:
+        content = await _call_llm(GROQ_BASE_URL, GROQ_API_KEY, GROQ_MODEL, messages, timeout=30)
+    if not content:
+        content = await _call_llm(OPENROUTER_BASE_URL, OPENROUTER_API_KEY, AI_MODEL, messages, timeout=60)
+
+    if not content:
+        return None
 
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            resp = await client.post(OPENROUTER_BASE_URL, json=payload, headers=headers)
-            resp.raise_for_status()
-
-        data = resp.json()
-        content = data["choices"][0]["message"]["content"].strip()
-
-        if content.startswith("```"):
-            content = content.split("\n", 1)[1]
-            content = content.rsplit("```", 1)[0].strip()
-
         result = json.loads(content)
-
         if not isinstance(result, list):
             return None
 
@@ -207,44 +252,29 @@ async def parse_pdf_transactions(
 
 
 async def parse_receipt(image_bytes: bytes, user_categories: list[dict] | None = None) -> dict | None:
-    headers = {
-        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-        "Content-Type": "application/json",
-    }
+    """Receipt parsing — requires vision model, stays on OpenRouter."""
     b64 = base64.b64encode(image_bytes).decode()
-    payload = {
-        "model": AI_MODEL,
-        "messages": [
-            {"role": "system", "content": _build_receipt_prompt(user_categories)},
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:image/jpeg;base64,{b64}"},
-                    },
-                    {"type": "text", "text": "Распознай этот чек."},
-                ],
-            },
-        ],
-        "temperature": 0.1,
-    }
+    messages = [
+        {"role": "system", "content": _build_receipt_prompt(user_categories)},
+        {
+            "role": "user",
+            "content": [
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:image/jpeg;base64,{b64}"},
+                },
+                {"type": "text", "text": "Распознай этот чек."},
+            ],
+        },
+    ]
+
+    content = await _call_llm(OPENROUTER_BASE_URL, OPENROUTER_API_KEY, AI_MODEL, messages, timeout=30)
+    if not content:
+        return None
 
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.post(OPENROUTER_BASE_URL, json=payload, headers=headers)
-            resp.raise_for_status()
-
-        data = resp.json()
-        content = data["choices"][0]["message"]["content"].strip()
-
-        if content.startswith("```"):
-            content = content.split("\n", 1)[1]
-            content = content.rsplit("```", 1)[0].strip()
-
         result = json.loads(content)
         return _validate_parsed(result, user_categories)
-
     except Exception as e:
         logger.error("Receipt parse error: %s", e)
         return None

@@ -12,6 +12,7 @@ from keyboards.main import (
     delete_last_preview_kb,
     reminder_settings_kb, reminder_hour_kb,
 )
+from services.limits import check_premium_feature, premium_only_message
 from utils.helpers import format_amount
 
 router = Router()
@@ -115,6 +116,10 @@ async def _get_or_create_summary(session, user_id: int) -> SummarySettings:
 
 @router.callback_query(F.data == "summary_settings")
 async def summary_settings_menu(callback: CallbackQuery):
+    if not await check_premium_feature(callback.from_user.id):
+        await callback.message.answer(premium_only_message("Автосводка"))
+        await callback.answer()
+        return
     async with async_session() as session:
         s = await _get_or_create_summary(session, callback.from_user.id)
         await session.commit()

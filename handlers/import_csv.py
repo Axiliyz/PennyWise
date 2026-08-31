@@ -13,6 +13,7 @@ from keyboards.main import import_confirm_kb
 from services.csv_import import parse_csv, ImportedTransaction
 from services.pdf_import import parse_pdf, extract_pdf_text
 from services.ai_parser import parse_pdf_transactions
+from services.limits import check_premium_feature, premium_only_message
 from utils.helpers import format_amount, get_user_categories, get_family_ids
 
 router = Router()
@@ -230,6 +231,10 @@ async def handle_import_file(message: Message, bot: Bot, state: FSMContext):
         await message.answer("⚠️ Отправь файл в формате CSV или PDF.")
         return
 
+    if is_pdf_file and not await check_premium_feature(message.from_user.id):
+        await message.answer(premium_only_message("Импорт PDF-выписок"))
+        return
+
     waiting_msg = await message.answer("⏳ Обрабатываю файл...")
 
     try:
@@ -279,6 +284,10 @@ async def handle_pdf_auto(message: Message, bot: Bot, state: FSMContext):
 
     if doc.file_size and doc.file_size > MAX_FILE_SIZE:
         await message.answer("⚠️ Файл слишком большой. Максимум 10 МБ.")
+        return
+
+    if not await check_premium_feature(message.from_user.id):
+        await message.answer(premium_only_message("Импорт PDF-выписок"))
         return
 
     await state.clear()  # Clear any pending state

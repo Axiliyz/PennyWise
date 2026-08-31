@@ -18,6 +18,12 @@ class User(Base):
     family_mode: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
+    is_premium: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    premium_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ai_requests_used: Mapped[int] = mapped_column(default=0, server_default="0")
+    voice_requests_used: Mapped[int] = mapped_column(default=0, server_default="0")
+    usage_month: Mapped[str | None] = mapped_column(String(7), nullable=True)  # "YYYY-MM"
+
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="user")
     recurring_payments: Mapped[list["RecurringPayment"]] = relationship(back_populates="user")
 

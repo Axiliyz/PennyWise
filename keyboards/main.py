@@ -31,6 +31,7 @@ def extra_menu_kb() -> InlineKeyboardMarkup:
             InlineKeyboardButton(text="❓ Справка", callback_data="menu_help"),
         ],
         [
+            InlineKeyboardButton(text="💎 Premium", callback_data="menu_premium"),
             InlineKeyboardButton(text="🆘 Поддержка", url="https://t.me/programmer0555"),
         ],
     ])
@@ -192,13 +193,17 @@ def confirm_transaction_kb(
     in_family: bool = False,
     is_family_txn: bool = False,
     expanded: bool = False,
+    batch_mode: bool = False,
 ) -> InlineKeyboardMarkup:
-    rows = [
-        [
-            InlineKeyboardButton(text="✅ Сохранить", callback_data="txn_save"),
-            InlineKeyboardButton(text="❌ Отмена", callback_data="txn_cancel"),
-        ],
-    ]
+    if batch_mode:
+        rows = [[InlineKeyboardButton(text="◀️ Готово — к списку", callback_data="txn_batch_done")]]
+    else:
+        rows = [
+            [
+                InlineKeyboardButton(text="✅ Сохранить", callback_data="txn_save"),
+                InlineKeyboardButton(text="❌ Отмена", callback_data="txn_cancel"),
+            ],
+        ]
     if not expanded:
         rows.append([InlineKeyboardButton(text="✏️ Изменить", callback_data="txn_expand_edit")])
     else:

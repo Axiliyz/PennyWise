@@ -9,6 +9,7 @@ from sqlalchemy import select, func
 from db.engine import async_session
 from db.models import User, Transaction, CategoryBudget, UserCategory
 from keyboards.main import budget_list_kb, budget_cat_picker_kb, budget_detail_kb
+from services.limits import check_premium_feature, premium_only_message
 from utils.helpers import format_amount, get_family_ids, family_txn_filter
 
 router = Router()
@@ -103,6 +104,10 @@ def _list_text(budgets, in_family, fm):
 
 @router.callback_query(F.data == "open_budgets")
 async def open_budgets(callback: CallbackQuery, state: FSMContext):
+    if not await check_premium_feature(callback.from_user.id):
+        await callback.message.answer(premium_only_message("Бюджеты по категориям"))
+        await callback.answer()
+        return
     await state.clear()
     budgets, free_cats, currency, in_family, fm = await _get_budget_data(callback.from_user.id)
 

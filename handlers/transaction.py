@@ -12,6 +12,10 @@ from db.models import User, Transaction, CategoryBudget
 from keyboards.main import confirm_transaction_kb, category_picker_kb, undo_kb, confirm_currency_kb, confirm_date_kb
 from services.ai_parser import parse_transaction, parse_receipt
 from services.voice import transcribe_voice
+from services.limits import (
+    check_and_use_ai, check_and_use_voice,
+    ai_limit_message, voice_limit_message,
+)
 from utils.helpers import format_amount, get_user_categories, get_family_ids, family_txn_filter
 
 logger = logging.getLogger(__name__)
@@ -67,7 +71,17 @@ def _confirm_kb(data: dict) -> InlineKeyboardMarkup:
         in_family=data.get("in_family", False),
         is_family_txn=data.get("is_family_txn", False),
         expanded=data.get("edit_expanded", False),
+        batch_mode=data.get("batch_edit_idx") is not None,
     )
+
+
+def _confirm_full_text(data: dict) -> str:
+    """Confirm text with batch header if editing a batch item."""
+    text = _confirm_text(data["parsed"], data["currency"])
+    idx = data.get("batch_edit_idx")
+    if idx is not None:
+        text = f"✏️ Редактирование #{idx + 1}:\n\n" + text
+    return text
 
 
 async def _get_today_expense(user_id: int, session) -> float:
@@ -157,6 +171,49 @@ async def _cancel_pending_confirm(bot: Bot, chat_id: int, state: FSMContext):
         await state.clear()
 
 
+def _batch_confirm_text(parsed_list: list[dict], currency: str) -> str:
+    lines = [f"Найдено {len(parsed_list)} транзакций:\n"]
+    total_expense = 0
+    total_income = 0
+    for i, p in enumerate(parsed_list, 1):
+        emoji = "📉" if p["type"] == "expense" else "📈"
+        desc = p.get("description", "")
+        line = f"{i}. {emoji} {p['category']} — {format_amount(p['amount'], currency)}"
+        if desc:
+            line += f" ({desc})"
+        lines.append(line)
+        if p["type"] == "expense":
+            total_expense += p["amount"]
+        else:
+            total_income += p["amount"]
+    lines.append("")
+    if total_expense:
+        lines.append(f"📉 Итого расходов: {format_amount(total_expense, currency)}")
+    if total_income:
+        lines.append(f"📈 Итого доходов: {format_amount(total_income, currency)}")
+    lines.append("\nСохранить все?")
+    return "\n".join(lines)
+
+
+def _batch_confirm_kb(count: int) -> InlineKeyboardMarkup:
+    # Edit buttons: [✏️ 1] [✏️ 2] [✏️ 3] ...
+    edit_rows = []
+    row = []
+    for i in range(count):
+        row.append(InlineKeyboardButton(text=f"✏️ {i + 1}", callback_data=f"txn_batch_edit_{i}"))
+        if len(row) == 4:
+            edit_rows.append(row)
+            row = []
+    if row:
+        edit_rows.append(row)
+
+    return InlineKeyboardMarkup(inline_keyboard=[
+        *edit_rows,
+        [InlineKeyboardButton(text="✅ Сохранить все", callback_data="txn_save_all")],
+        [InlineKeyboardButton(text="❌ Отменить", callback_data="txn_cancel")],
+    ])
+
+
 async def _parse_and_show_confirm(
     text: str,
     user_id: int,
@@ -168,11 +225,11 @@ async def _parse_and_show_confirm(
     user_cats = await get_user_categories(user_id)
 
     if parsed_override:
-        parsed = parsed_override
+        parsed_list = [parsed_override]
     else:
-        parsed = await parse_transaction(text, user_cats)
+        parsed_list = await parse_transaction(text, user_cats)
 
-    if not parsed:
+    if not parsed_list:
         if parsed_override is not None:
             err = "Не удалось распознать чек. Попробуй сфотографировать ровнее или ввести сумму текстом."
         else:
@@ -186,20 +243,38 @@ async def _parse_and_show_confirm(
         family_ids = await get_family_ids(user_id, session)
         in_family = len(family_ids) > 1
 
+    # Single transaction → existing confirmation flow
+    if len(parsed_list) == 1:
+        parsed = parsed_list[0]
+        fsm_data = dict(
+            parsed=parsed,
+            currency=currency,
+            user_cats=user_cats,
+            in_family=in_family,
+            is_family_txn=False,
+        )
+        confirm_msg = await waiting_msg.edit_text(
+            _confirm_text(parsed, currency),
+            reply_markup=confirm_transaction_kb(parsed["type"], in_family=in_family, is_family_txn=False),
+        )
+        fsm_data["confirm_msg_id"] = confirm_msg.message_id
+        await state.set_state(TransactionConfirm.confirming)
+        await state.update_data(**fsm_data)
+        return
+
+    # Multiple transactions → batch confirmation
     fsm_data = dict(
-        parsed=parsed,
+        parsed_list=parsed_list,
         currency=currency,
         user_cats=user_cats,
         in_family=in_family,
         is_family_txn=False,
     )
-
     confirm_msg = await waiting_msg.edit_text(
-        _confirm_text(parsed, currency),
-        reply_markup=confirm_transaction_kb(parsed["type"], in_family=in_family, is_family_txn=False),
+        _batch_confirm_text(parsed_list, currency),
+        reply_markup=_batch_confirm_kb(len(parsed_list)),
     )
     fsm_data["confirm_msg_id"] = confirm_msg.message_id
-
     await state.set_state(TransactionConfirm.confirming)
     await state.update_data(**fsm_data)
 
@@ -209,6 +284,13 @@ async def _parse_and_show_confirm(
 @router.message(F.voice)
 async def handle_voice_transaction(message: Message, bot: Bot, state: FSMContext):
     await _cancel_pending_confirm(bot, message.chat.id, state)
+
+    allowed, used, limit = await check_and_use_voice(
+        message.from_user.id, message.from_user.username
+    )
+    if not allowed:
+        await message.answer(voice_limit_message(used, limit))
+        return
 
     waiting_msg = await message.answer("🎙️ Распознаю голосовое...")
     try:
@@ -226,12 +308,21 @@ async def handle_voice_transaction(message: Message, bot: Bot, state: FSMContext
         )
         return
 
-    await waiting_msg.edit_text(f"🎙️ Распознано: «{text}»\n⏳ Анализирую...")
+    suffix = "" if limit == 0 else f"\n📊 Голосовые: {used}/{limit}"
+    await waiting_msg.edit_text(f"🎙️ Распознано: «{text}»\n⏳ Анализирую...{suffix}")
     await _parse_and_show_confirm(text, message.from_user.id, waiting_msg, state)
 
 
 async def _handle_receipt_photo(message: Message, bot: Bot, state: FSMContext, file_id: str):
     await _cancel_pending_confirm(bot, message.chat.id, state)
+
+    allowed, used, limit = await check_and_use_ai(
+        message.from_user.id, message.from_user.username
+    )
+    if not allowed:
+        await message.answer(ai_limit_message(used, limit))
+        return
+
     waiting_msg = await message.answer("📸 Анализирую чек...")
 
     try:
@@ -268,7 +359,16 @@ async def handle_document_receipt(message: Message, bot: Bot, state: FSMContext)
 @router.message(F.text, ~F.text.startswith("/"), ~F.text.in_(MENU_BUTTONS))
 async def handle_transaction(message: Message, bot: Bot, state: FSMContext):
     await _cancel_pending_confirm(bot, message.chat.id, state)
-    waiting_msg = await message.answer("⏳ Анализирую...")
+
+    allowed, used, limit = await check_and_use_ai(
+        message.from_user.id, message.from_user.username
+    )
+    if not allowed:
+        await message.answer(ai_limit_message(used, limit))
+        return
+
+    suffix = "" if limit == 0 else f"\n📊 AI-запросы: {used}/{limit}"
+    waiting_msg = await message.answer(f"⏳ Анализирую...{suffix}")
     await _parse_and_show_confirm(message.text[:500], message.from_user.id, waiting_msg, state)
 
 
@@ -333,6 +433,107 @@ async def txn_save(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
 
 
+@router.callback_query(TransactionConfirm.confirming, F.data == "txn_save_all")
+async def txn_save_all(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    parsed_list = data.get("parsed_list", [])
+    currency = data["currency"]
+
+    if not parsed_list:
+        await callback.answer("Нет транзакций для сохранения.", show_alert=True)
+        return
+
+    async with async_session() as session:
+        user = await session.get(User, callback.from_user.id)
+        if not user:
+            user = User(id=callback.from_user.id, username=callback.from_user.username)
+            session.add(user)
+            await session.flush()
+
+        for parsed in parsed_list:
+            txn_kwargs = dict(
+                user_id=user.id,
+                amount=parsed["amount"],
+                category=parsed["category"],
+                description=parsed.get("description", ""),
+                type=parsed["type"],
+                is_family=data.get("is_family_txn", False),
+            )
+            if parsed.get("date"):
+                txn_kwargs["created_at"] = parsed["date"]
+            session.add(Transaction(**txn_kwargs))
+
+        today_total = await _get_today_expense(callback.from_user.id, session)
+        limit_warning = await _check_limit(user, session)
+        await session.commit()
+
+    await state.clear()
+
+    lines = [f"✅ Записано {len(parsed_list)} транзакций!\n"]
+    for p in parsed_list:
+        emoji = "📉" if p["type"] == "expense" else "📈"
+        desc = f' ({p["description"]})' if p.get("description") else ""
+        lines.append(f"{emoji} {p['category']} — {format_amount(p['amount'], currency)}{desc}")
+    lines.append(f"\n💰 Расходы за сегодня: {format_amount(today_total, currency)}")
+    lines.append(limit_warning)
+
+    await callback.message.edit_text("\n".join(lines))
+    await callback.answer()
+
+
+@router.callback_query(TransactionConfirm.confirming, F.data.startswith("txn_batch_edit_"))
+async def txn_batch_edit(callback: CallbackQuery, state: FSMContext):
+    """Enter edit mode for a single item in the batch."""
+    idx = int(callback.data.split("_")[-1])
+    data = await state.get_data()
+    parsed_list = data.get("parsed_list", [])
+
+    if idx < 0 or idx >= len(parsed_list):
+        await callback.answer("Некорректный номер.", show_alert=True)
+        return
+
+    # Set the active item as `parsed` so all existing edit handlers work
+    await state.update_data(
+        parsed=parsed_list[idx],
+        batch_edit_idx=idx,
+        edit_expanded=False,
+    )
+    data = await state.get_data()
+
+    await callback.message.edit_text(
+        f"✏️ Редактирование #{idx + 1}:\n\n" + _confirm_text(parsed_list[idx], data["currency"]),
+        reply_markup=_confirm_kb(data),
+    )
+    await callback.answer()
+
+
+@router.callback_query(TransactionConfirm.confirming, F.data == "txn_batch_done")
+async def txn_batch_done(callback: CallbackQuery, state: FSMContext):
+    """Return from single-item edit back to batch view."""
+    data = await state.get_data()
+    idx = data.get("batch_edit_idx")
+    parsed_list = data.get("parsed_list", [])
+    parsed = data.get("parsed")
+
+    # Sync edited item back into the list
+    if idx is not None and parsed and 0 <= idx < len(parsed_list):
+        parsed_list[idx] = parsed
+
+    await state.update_data(
+        parsed_list=parsed_list,
+        batch_edit_idx=None,
+        parsed=None,
+        edit_expanded=False,
+    )
+
+    currency = data["currency"]
+    await callback.message.edit_text(
+        _batch_confirm_text(parsed_list, currency),
+        reply_markup=_batch_confirm_kb(len(parsed_list)),
+    )
+    await callback.answer()
+
+
 @router.callback_query(TransactionConfirm.confirming, F.data == "txn_cancel")
 async def txn_cancel(callback: CallbackQuery, state: FSMContext):
     await state.clear()
@@ -347,7 +548,7 @@ async def txn_toggle_type(callback: CallbackQuery, state: FSMContext):
     parsed["type"] = "income" if parsed["type"] == "expense" else "expense"
     await state.update_data(parsed=parsed)
     await callback.message.edit_text(
-        _confirm_text(parsed, data["currency"]),
+        _confirm_full_text(data),
         reply_markup=_confirm_kb(data),
     )
     await callback.answer()
@@ -360,7 +561,7 @@ async def txn_toggle_family(callback: CallbackQuery, state: FSMContext):
     await state.update_data(is_family_txn=new_val)
     data["is_family_txn"] = new_val
     await callback.message.edit_text(
-        _confirm_text(data["parsed"], data["currency"]),
+        _confirm_full_text(data),
         reply_markup=_confirm_kb(data),
     )
     label = "👨‍👩‍👧 В группу" if new_val else "👤 Личный"
@@ -406,7 +607,7 @@ async def txn_set_category(callback: CallbackQuery, state: FSMContext):
     data["edit_expanded"] = True
     await state.set_state(TransactionConfirm.confirming)
     await callback.message.edit_text(
-        _confirm_text(parsed, data["currency"]),
+        _confirm_full_text(data),
         reply_markup=_confirm_kb(data),
     )
     await callback.answer()
@@ -418,7 +619,7 @@ async def txn_back_to_confirm(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     await state.set_state(TransactionConfirm.confirming)
     await callback.message.edit_text(
-        _confirm_text(data["parsed"], data["currency"]),
+        _confirm_full_text(data),
         reply_markup=_confirm_kb(data),
     )
     await callback.answer()
@@ -464,7 +665,7 @@ async def txn_edit_amount_input(message: Message, bot: Bot, state: FSMContext):
     confirm_msg_id = data.get("confirm_msg_id")
     if confirm_msg_id:
         await bot.edit_message_text(
-            _confirm_text(parsed, data["currency"]),
+            _confirm_full_text(data),
             chat_id=message.chat.id,
             message_id=confirm_msg_id,
             reply_markup=_confirm_kb(data),
@@ -505,7 +706,7 @@ async def txn_edit_desc_input(message: Message, bot: Bot, state: FSMContext):
     confirm_msg_id = data.get("confirm_msg_id")
     if confirm_msg_id:
         await bot.edit_message_text(
-            _confirm_text(parsed, data["currency"]),
+            _confirm_full_text(data),
             chat_id=message.chat.id,
             message_id=confirm_msg_id,
             reply_markup=_confirm_kb(data),
@@ -530,10 +731,10 @@ async def txn_set_currency(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     await state.update_data(currency=currency, edit_expanded=True)
     data["edit_expanded"] = True
+    data["currency"] = currency
     await state.set_state(TransactionConfirm.confirming)
-    parsed = data["parsed"]
     await callback.message.edit_text(
-        _confirm_text(parsed, currency),
+        _confirm_full_text(data),
         reply_markup=_confirm_kb(data),
     )
     await callback.answer(f"Валюта: {currency}")
@@ -549,7 +750,7 @@ async def txn_back_from_currency(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     await state.set_state(TransactionConfirm.confirming)
     await callback.message.edit_text(
-        _confirm_text(data["parsed"], data["currency"]),
+        _confirm_full_text(data),
         reply_markup=_confirm_kb(data),
     )
     await callback.answer()
@@ -564,7 +765,7 @@ async def txn_back_from_amount(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     await state.set_state(TransactionConfirm.confirming)
     await callback.message.edit_text(
-        _confirm_text(data["parsed"], data["currency"]),
+        _confirm_full_text(data),
         reply_markup=_confirm_kb(data),
     )
     await callback.answer()
@@ -579,7 +780,7 @@ async def txn_back_from_desc(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     await state.set_state(TransactionConfirm.confirming)
     await callback.message.edit_text(
-        _confirm_text(data["parsed"], data["currency"]),
+        _confirm_full_text(data),
         reply_markup=_confirm_kb(data),
     )
     await callback.answer()
@@ -639,7 +840,7 @@ async def txn_set_date_quick(callback: CallbackQuery, state: FSMContext):
     data["edit_expanded"] = True
     await state.set_state(TransactionConfirm.confirming)
     await callback.message.edit_text(
-        _confirm_text(parsed, data["currency"]),
+        _confirm_full_text(data),
         reply_markup=_confirm_kb(data),
     )
     await callback.answer()
@@ -674,7 +875,7 @@ async def txn_edit_date_input(message: Message, bot: Bot, state: FSMContext):
     confirm_msg_id = data.get("confirm_msg_id")
     if confirm_msg_id:
         await bot.edit_message_text(
-            _confirm_text(parsed, data["currency"]),
+            _confirm_full_text(data),
             chat_id=message.chat.id,
             message_id=confirm_msg_id,
             reply_markup=_confirm_kb(data),
@@ -687,7 +888,7 @@ async def txn_back_from_date(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     await state.set_state(TransactionConfirm.confirming)
     await callback.message.edit_text(
-        _confirm_text(data["parsed"], data["currency"]),
+        _confirm_full_text(data),
         reply_markup=_confirm_kb(data),
     )
     await callback.answer()

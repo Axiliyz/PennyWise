@@ -10,6 +10,7 @@ from sqlalchemy import select, func
 from db.engine import async_session
 from db.models import User, FamilyGroup, FamilyMember
 from keyboards.main import family_main_kb, family_members_kb
+from services.limits import check_premium_feature, premium_only_message
 
 router = Router()
 
@@ -98,6 +99,10 @@ async def family_back(callback: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data == "family_create")
 async def family_create_start(callback: CallbackQuery, state: FSMContext):
+    if not await check_premium_feature(callback.from_user.id):
+        await callback.message.answer(premium_only_message("Семейный бюджет"))
+        await callback.answer()
+        return
     await state.set_state(FamilyStates.naming_group)
     await callback.message.edit_text(
         "✏️ Введите название группы (например: «Семья», «Мы с Олей»):"
@@ -148,6 +153,10 @@ async def family_create_done(message: Message, state: FSMContext):
 
 @router.callback_query(F.data == "family_join")
 async def family_join_start(callback: CallbackQuery, state: FSMContext):
+    if not await check_premium_feature(callback.from_user.id):
+        await callback.message.answer(premium_only_message("Семейный бюджет"))
+        await callback.answer()
+        return
     await state.set_state(FamilyStates.entering_code)
     await callback.message.edit_text(
         "🔗 Введите код приглашения:"
@@ -198,6 +207,9 @@ async def family_join_done(message: Message, state: FSMContext):
 
 async def handle_join_deeplink(message: Message, code: str):
     """Called from start.py when /start join_XXXX is received."""
+    if not await check_premium_feature(message.from_user.id):
+        await message.answer(premium_only_message("Семейный бюджет"))
+        return
     async with async_session() as session:
         # Check if already in a group
         result = await session.execute(

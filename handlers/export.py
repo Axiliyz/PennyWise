@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from db.engine import async_session
 from db.models import Transaction, User
+from services.limits import check_premium_feature, premium_only_message
 from utils.helpers import format_amount, family_txn_filter
 
 router = Router()
@@ -18,6 +19,9 @@ router = Router()
 @router.message(Command("export"))
 @router.message(F.text == "📥 Скачать Excel")
 async def export_excel(message: Message):
+    if not await check_premium_feature(message.from_user.id):
+        await message.answer(premium_only_message("Экспорт в Excel"))
+        return
     async with async_session() as session:
         user = await session.get(User, message.from_user.id)
         currency = user.currency if user else "RUB"

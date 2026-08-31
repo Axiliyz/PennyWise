@@ -10,7 +10,7 @@ from aiogram.fsm.storage.redis import RedisStorage
 
 from config import BOT_TOKEN, REDIS_URL, SENTRY_DSN
 from db.engine import init_db
-from handlers import admin, start, transaction, stats, export, settings, history, recurring, categories, help, import_csv, budget, templates, family, menu
+from handlers import admin, start, transaction, stats, export, settings, history, recurring, categories, help, import_csv, budget, templates, family, menu, premium
 from services.scheduler import scheduler_loop
 from utils.rate_limit import RateLimitMiddleware
 
@@ -48,6 +48,7 @@ async def main():
         admin.router,
         start.router,
         help.router,
+        premium.router,
         stats.router,
         export.router,
         settings.router,

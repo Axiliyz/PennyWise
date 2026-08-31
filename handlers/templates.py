@@ -8,6 +8,7 @@ from db.engine import async_session
 from db.models import User, Transaction, QuickTemplate
 from keyboards.main import templates_kb, tpl_confirm_save_kb, tpl_delete_confirm_kb, undo_kb
 from services.ai_parser import parse_transaction
+from services.limits import check_templates_limit, templates_limit_message
 from utils.helpers import format_amount, get_user_categories, family_txn_filter
 
 router = Router()
@@ -125,6 +126,11 @@ async def use_template(callback: CallbackQuery):
 
 @router.callback_query(F.data == "tpl_add")
 async def tpl_add_start(callback: CallbackQuery, state: FSMContext):
+    allowed, count, limit = await check_templates_limit(callback.from_user.id)
+    if not allowed:
+        await callback.message.answer(templates_limit_message(count, limit))
+        await callback.answer()
+        return
     await state.set_state(TemplateStates.adding)
     await callback.message.edit_text(
         "✏️ Напишите трату для шаблона так же, как обычную транзакцию.\n"

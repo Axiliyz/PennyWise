@@ -23,6 +23,16 @@ def _run_migrations(conn):
         conn.execute(
             text("ALTER TABLE users ADD COLUMN family_mode BOOLEAN DEFAULT 1")
         )
+    if "is_premium" not in columns:
+        conn.execute(text("ALTER TABLE users ADD COLUMN is_premium BOOLEAN DEFAULT 0"))
+    if "premium_until" not in columns:
+        conn.execute(text("ALTER TABLE users ADD COLUMN premium_until DATETIME"))
+    if "ai_requests_used" not in columns:
+        conn.execute(text("ALTER TABLE users ADD COLUMN ai_requests_used INTEGER DEFAULT 0"))
+    if "voice_requests_used" not in columns:
+        conn.execute(text("ALTER TABLE users ADD COLUMN voice_requests_used INTEGER DEFAULT 0"))
+    if "usage_month" not in columns:
+        conn.execute(text("ALTER TABLE users ADD COLUMN usage_month VARCHAR(7)"))
 
     result = conn.execute(text("PRAGMA table_info(category_budgets)"))
     columns = [row[1] for row in result]

@@ -16,6 +16,12 @@ ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1/chat/completions"
 AI_MODEL = "qwen/qwen3-vl-235b-a22b-instruct"
 
+# Groq — fast inference for text parsing & voice transcription
+GROQ_BASE_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_WHISPER_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+GROQ_MODEL = "llama-3.1-8b-instant"
+GROQ_WHISPER_MODEL = "whisper-large-v3-turbo"
+
 CATEGORIES = [
     "Еда", "Транспорт", "Жилье", "Развлечения",
     "Шоппинг", "Здоровье", "Услуги", "Зарплата",

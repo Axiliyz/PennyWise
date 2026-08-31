@@ -9,6 +9,7 @@ from sqlalchemy import select, func
 from db.engine import async_session
 from db.models import User, Transaction
 from keyboards.main import edit_txn_field_kb, edit_cat_kb, history_detail_kb, del_confirm_kb, history_number_buttons
+from services.limits import is_premium, FREE_HISTORY_MONTHS
 from utils.helpers import format_amount, get_user_categories, get_family_ids, family_txn_filter
 
 router = Router()
@@ -98,6 +99,7 @@ async def render_history(user_id: int, page: int, flt: str = "aa") -> tuple[str,
         user = await session.get(User, user_id)
         currency = user.currency if user else "RUB"
         fm = user.family_mode if user else True
+        free_user = not is_premium(user)
 
         all_family_ids = await get_family_ids(user_id, session, family_mode=True)
         in_family = len(all_family_ids) > 1
@@ -114,6 +116,10 @@ async def render_history(user_id: int, page: int, flt: str = "aa") -> tuple[str,
         elif pc == "w":
             week_start = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
             conditions.append(Transaction.created_at >= week_start)
+
+        if free_user:
+            history_cutoff = now - timedelta(days=FREE_HISTORY_MONTHS * 30)
+            conditions.append(Transaction.created_at >= history_cutoff)
 
         total_q = await session.execute(select(func.count()).where(*conditions))
         total = total_q.scalar()
@@ -156,6 +162,8 @@ async def render_history(user_id: int, page: int, flt: str = "aa") -> tuple[str,
     lines = [f"📋 История (стр. {page + 1}/{pages}){mode_hint}"]
     if flt != "aa":
         lines.append(f"Фильтр: {_TYPE_LABELS[tc]} · {_PERIOD_LABELS[pc]}")
+    if free_user:
+        lines.append(f"🆓 Free: последние {FREE_HISTORY_MONTHS} мес. (полная история в Premium)")
     lines.append("Нажми номер для подробностей\n")
 
     for i, txn in enumerate(transactions, start=1):
