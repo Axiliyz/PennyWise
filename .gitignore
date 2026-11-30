@@ -21,5 +21,8 @@ Thumbs.db
 # Test files
 *.pdf
 
-# Claude Code
-.claude/
+# Virtualenv
+.venv/
+venv/
+
+*.backup*
