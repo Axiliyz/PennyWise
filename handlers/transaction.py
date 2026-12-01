@@ -34,8 +34,6 @@ class TransactionConfirm(StatesGroup):
     editing_date = State()
 
 
-# ---------- Helpers ----------
-
 def _confirm_text(parsed: dict, currency: str) -> str:
     emoji = "📉" if parsed["type"] == "expense" else "📈"
     type_label = "Расход" if parsed["type"] == "expense" else "Доход"
@@ -279,8 +277,6 @@ async def _parse_and_show_confirm(
     await state.update_data(**fsm_data)
 
 
-# ---------- Entry handlers ----------
-
 @router.message(F.voice)
 async def handle_voice_transaction(message: Message, bot: Bot, state: FSMContext):
     await _cancel_pending_confirm(bot, message.chat.id, state)
@@ -371,8 +367,6 @@ async def handle_transaction(message: Message, bot: Bot, state: FSMContext):
     waiting_msg = await message.answer(f"⏳ Анализирую...{suffix}")
     await _parse_and_show_confirm(message.text[:500], message.from_user.id, waiting_msg, state)
 
-
-# ---------- Confirmation callbacks ----------
 
 @router.callback_query(TransactionConfirm.confirming, F.data == "txn_save")
 async def txn_save(callback: CallbackQuery, state: FSMContext):
@@ -625,8 +619,6 @@ async def txn_back_to_confirm(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
 
 
-# ---------- Edit amount ----------
-
 @router.callback_query(TransactionConfirm.confirming, F.data == "txn_edit_amount")
 async def txn_edit_amount_prompt(callback: CallbackQuery, state: FSMContext):
     await state.set_state(TransactionConfirm.editing_amount)
@@ -672,8 +664,6 @@ async def txn_edit_amount_input(message: Message, bot: Bot, state: FSMContext):
         )
 
 
-# ---------- Edit description ----------
-
 @router.callback_query(TransactionConfirm.confirming, F.data == "txn_edit_desc")
 async def txn_edit_desc_prompt(callback: CallbackQuery, state: FSMContext):
     await state.set_state(TransactionConfirm.editing_description)
@@ -712,8 +702,6 @@ async def txn_edit_desc_input(message: Message, bot: Bot, state: FSMContext):
             reply_markup=_confirm_kb(data),
         )
 
-
-# ---------- Edit currency ----------
 
 @router.callback_query(TransactionConfirm.confirming, F.data == "txn_change_currency")
 async def txn_change_currency_prompt(callback: CallbackQuery, state: FSMContext):
@@ -785,8 +773,6 @@ async def txn_back_from_desc(callback: CallbackQuery, state: FSMContext):
     )
     await callback.answer()
 
-
-# ---------- Edit date ----------
 
 def _parse_date_input(text: str) -> datetime | None:
     """Parse user-entered date string. Returns datetime at start-of-day or None."""
@@ -902,8 +888,6 @@ async def txn_back_date_to_picker(callback: CallbackQuery, state: FSMContext):
     )
     await callback.answer()
 
-
-# ---------- Undo ----------
 
 @router.callback_query(F.data.startswith("txn_undo_"))
 async def txn_undo(callback: CallbackQuery):

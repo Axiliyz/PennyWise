@@ -26,7 +26,7 @@ services:
       - 8.8.8.8
       - 1.1.1.1
     volumes:
-      - sqlite_data:/app/data
+      - ./data.db:/app/data/data.db
     networks:
       - internal
       - external
@@ -40,4 +40,3 @@ networks:
 
 volumes:
   redis_data:
-  sqlite_data:

@@ -23,8 +23,6 @@ async def show_extra_menu(message: Message):
     await message.answer("📋 Дополнительное меню:", reply_markup=extra_menu_kb())
 
 
-# ---------- Export ----------
-
 @router.callback_query(F.data == "menu_export")
 async def menu_export(callback: CallbackQuery):
     await callback.answer()
@@ -131,8 +129,6 @@ async def menu_export(callback: CallbackQuery):
     await callback.message.answer_document(document=doc, caption="📥 Ваш отчёт готов!")
 
 
-# ---------- Import ----------
-
 @router.callback_query(F.data == "menu_import")
 async def menu_import(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
@@ -145,8 +141,6 @@ async def menu_import(callback: CallbackQuery, state: FSMContext):
         "Также можно просто отправить PDF в чат без команды."
     )
 
-
-# ---------- Recurring ----------
 
 @router.callback_query(F.data == "menu_recurring")
 async def menu_recurring(callback: CallbackQuery):
@@ -184,8 +178,6 @@ async def menu_recurring(callback: CallbackQuery):
     )
 
 
-# ---------- Budgets ----------
-
 @router.callback_query(F.data == "menu_budgets")
 async def menu_budgets(callback: CallbackQuery):
     await callback.answer()
@@ -203,8 +195,6 @@ async def menu_budgets(callback: CallbackQuery):
         reply_markup=budget_list_kb(budgets, expense_cats, in_family, fm),
     )
 
-
-# ---------- Settings ----------
 
 @router.callback_query(F.data == "menu_settings")
 async def menu_settings(callback: CallbackQuery):
@@ -227,8 +217,6 @@ async def menu_settings(callback: CallbackQuery):
     )
     await callback.message.edit_text(text, reply_markup=settings_kb(currency, has_limit, in_family), parse_mode="HTML")
 
-
-# ---------- Help ----------
 
 @router.callback_query(F.data == "menu_help")
 async def menu_help(callback: CallbackQuery):

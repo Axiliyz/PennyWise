@@ -208,8 +208,6 @@ async def sum_set_hour(callback: CallbackQuery):
     await callback.answer()
 
 
-# ---------- Reminder settings ----------
-
 async def _get_or_create_reminder(session, user_id: int) -> "ReminderSettings":
     r = await session.get(ReminderSettings, user_id)
     if not r:
@@ -266,8 +264,6 @@ async def rem_set_hour(callback: CallbackQuery):
     await callback.answer()
 
 
-# ---------- Delete last ----------
-
 @router.callback_query(F.data == "delete_last")
 async def delete_last(callback: CallbackQuery):
     async with async_session() as session:
@@ -289,8 +285,8 @@ async def delete_last(callback: CallbackQuery):
 
     emoji = "📉" if txn.type == "expense" else "📈"
     date = txn.created_at.strftime("%d.%m %H:%M")
-    desc = f" · {txn.description}" if txn.description else ""
-    preview = f"{emoji} {txn.category} — {format_amount(txn.amount, currency)}{desc} ({date})"
+    note = f" · {txn.description}" if txn.description else ""
+    preview = f"{emoji} {txn.category} — {format_amount(txn.amount, currency)}{note} ({date})"
 
     await callback.message.edit_text(
         f"Удалить последнюю запись?\n\n{preview}",

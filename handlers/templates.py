@@ -18,8 +18,6 @@ class TemplateStates(StatesGroup):
     adding = State()  # waiting for text input to parse as template
 
 
-# ---------- Helpers ----------
-
 async def _get_templates(user_id: int) -> list[dict]:
     async with async_session() as session:
         result = await session.execute(
@@ -56,15 +54,13 @@ async def _show_templates(message, user_id: int, *, edit: bool = False):
         await message.answer(text, reply_markup=kb)
 
 
-# ---------- Entry ----------
-
 @router.message(F.text == "⚡ Шаблоны")
 async def show_templates_menu(message: Message, state: FSMContext):
     await state.clear()
     await _show_templates(message, message.from_user.id)
 
 
-# ---------- Use template (instant save) ----------
+# Use template (instant save)
 
 @router.callback_query(F.data.startswith("tpl_use_"))
 async def use_template(callback: CallbackQuery):
@@ -121,8 +117,6 @@ async def use_template(callback: CallbackQuery):
     await callback.message.answer(text, reply_markup=undo_kb(txn_id))
     await callback.answer("Записано!")
 
-
-# ---------- Add template ----------
 
 @router.callback_query(F.data == "tpl_add")
 async def tpl_add_start(callback: CallbackQuery, state: FSMContext):
@@ -197,8 +191,6 @@ async def tpl_save_cancel(callback: CallbackQuery, state: FSMContext):
     await callback.answer("Отменено")
     await _show_templates(callback.message, callback.from_user.id, edit=True)
 
-
-# ---------- Delete template ----------
 
 @router.callback_query(F.data.startswith("tpl_del_yes_"))
 async def tpl_delete_confirmed(callback: CallbackQuery):

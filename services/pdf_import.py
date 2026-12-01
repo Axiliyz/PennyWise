@@ -33,8 +33,6 @@ def extract_pdf_text(file_bytes: bytes) -> str:
     return "\n\n".join(texts)
 
 
-# --------------- Sber PDF parser ---------------
-
 # Regex for Sber operation lines:
 # "09.03.2026 15:27 069270 Рестораны и кафе 316,00 46 730,47"
 # or with "+" for income: "+1 205,94"

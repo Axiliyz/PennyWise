@@ -167,7 +167,6 @@ async def _parse_pdf_with_fallback(
             "Попробуй другой формат выписки или отправь как фото."
         )
 
-    # Convert AI dicts to ImportedTransaction
     transactions = []
     for item in ai_results:
         raw_date = item.get("date", "")
@@ -193,8 +192,6 @@ async def _parse_pdf_with_fallback(
     return "PDF выписка (AI)", transactions
 
 
-# ---------- Entry ----------
-
 @router.message(Command("import"))
 @router.message(F.text == "📤 Импорт выписки")
 async def cmd_import(message: Message, state: FSMContext):
@@ -211,7 +208,7 @@ async def cmd_import(message: Message, state: FSMContext):
     )
 
 
-# ---------- Receive file (in import state) ----------
+# Receive file (in import state)
 
 @router.message(ImportState.waiting_file, F.document)
 async def handle_import_file(message: Message, bot: Bot, state: FSMContext):
@@ -270,7 +267,7 @@ async def import_not_document(message: Message):
     await message.answer("📤 Отправь файл (CSV или PDF) как документ.")
 
 
-# ---------- Auto-detect PDF in chat (no /import needed) ----------
+# Auto-detect PDF in chat (no /import needed)
 
 @router.message(_is_pdf_document)
 async def handle_pdf_auto(message: Message, bot: Bot, state: FSMContext):
@@ -316,8 +313,6 @@ async def handle_pdf_auto(message: Message, bot: Bot, state: FSMContext):
 
     await _show_import_preview(transactions, bank_name, message.from_user.id, waiting_msg, state)
 
-
-# ---------- Confirm / Cancel ----------
 
 @router.callback_query(ImportState.confirming, F.data == "import_confirm")
 async def import_confirm(callback: CallbackQuery, state: FSMContext):

@@ -26,8 +26,6 @@ class RecurringForm(StatesGroup):
     waiting_day = State()
 
 
-# ---------- Клавиатуры ----------
-
 def recurring_list_kb(payments: list) -> InlineKeyboardMarkup:
     rows = []
     for p in payments:
@@ -66,8 +64,6 @@ def day_of_week_kb() -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text=DAYS_RU[i], callback_data=f"rec_day_{i}") for i in range(5, 7)],
     ])
 
-
-# ---------- Хэндлеры ----------
 
 @router.message(F.text == "🔄 Регулярные")
 async def show_recurring(message: Message):
@@ -249,8 +245,6 @@ async def rec_delete_cancel(callback: CallbackQuery):
     )
     await callback.answer()
 
-
-# ---------- Info & Pause/Resume ----------
 
 def _rec_info_text(payment: RecurringPayment) -> str:
     emoji = "📉" if payment.type == "expense" else "📈"

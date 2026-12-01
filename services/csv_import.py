@@ -19,8 +19,6 @@ class ImportedTransaction:
     date: datetime
 
 
-# --------------- Category mapping ---------------
-
 _CATEGORY_MAP: dict[str, str] = {
     # Tinkoff MCC / category names
     "Супермаркеты": "Еда",
@@ -93,8 +91,6 @@ def _map_category(raw: str, user_cats: list[str], txn_type: str = "expense") -> 
     return "Прочее"
 
 
-# --------------- Date parsing ---------------
-
 _DATE_FORMATS = [
     "%d.%m.%Y %H:%M:%S",
     "%d.%m.%Y %H:%M",
@@ -115,8 +111,6 @@ def _parse_date(raw: str) -> datetime | None:
     return None
 
 
-# --------------- Amount parsing ---------------
-
 def _parse_amount(raw: str) -> float | None:
     """Parse amount string, handling commas as decimal separators."""
     raw = raw.strip().replace("\xa0", "").replace(" ", "")
@@ -127,8 +121,6 @@ def _parse_amount(raw: str) -> float | None:
     except ValueError:
         return None
 
-
-# --------------- Bank-specific parsers ---------------
 
 def _detect_delimiter(text: str) -> str:
     """Detect CSV delimiter (semicolon or comma)."""
@@ -308,8 +300,6 @@ class UniversalParser(_BankParser):
 _PARSERS: list[type[_BankParser]] = [TinkoffParser, SberParser, UniversalParser]
 
 
-# --------------- Main entry point ---------------
-
 def parse_csv(
     file_bytes: bytes,
     user_cats: list[str],
@@ -341,7 +331,6 @@ def parse_csv(
         raise ValueError("CSV-файл пуст или имеет неверный формат.")
 
     headers = [_normalize_header(h) for h in reader.fieldnames]
-    # Create normalized-key dict reader
     rows_raw = list(reader)
 
     # Detect bank
@@ -358,7 +347,6 @@ def parse_csv(
             "Или CSV с колонками: дата, сумма."
         )
 
-    # Parse rows
     transactions: list[ImportedTransaction] = []
     for raw_row in rows_raw:
         # Normalize keys

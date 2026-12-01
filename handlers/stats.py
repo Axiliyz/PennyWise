@@ -222,7 +222,6 @@ async def stats_compare_callback(callback: CallbackQuery):
     total_cur = sum(cur_totals.values())
     total_prev = sum(prev_totals.values())
 
-    # Build text summary
     if total_prev > 0:
         change_pct = (total_cur - total_prev) / total_prev * 100
         change_icon = "📈" if change_pct > 0 else "📉" if change_pct < 0 else "➡️"

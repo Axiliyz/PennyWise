@@ -4,8 +4,6 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 
 router = Router()
 
-# ---------- Sections ----------
-
 SECTIONS = {
     "main": {
         "text": (
@@ -226,8 +224,6 @@ def _help_kb(section: str) -> InlineKeyboardMarkup:
 def _send_section(section: str) -> tuple[str, InlineKeyboardMarkup]:
     return SECTIONS[section]["text"], _help_kb(section)
 
-
-# ---------- Handlers ----------
 
 @router.message(Command("help"))
 @router.message(F.text == "❓ Справка")

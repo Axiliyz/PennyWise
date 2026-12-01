@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      # фиктивные значения, чтобы config.py импортировался; в сеть CI не ходит
+      BOT_TOKEN: "123456:ci-dummy"
+      MPLCONFIGDIR: /tmp/matplotlib
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt ruff
+
+      - name: Ruff (errors only)
+        run: ruff check --select E9,F63,F7,F82 .
+
+      - name: Compile
+        run: python -m compileall -q .
+
+      - name: Import check
+        run: python -c "import bot"
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t pennywise:ci .

@@ -20,8 +20,6 @@ class FamilyStates(StatesGroup):
     entering_code = State()
 
 
-# ---------- Helpers ----------
-
 async def _get_family_info(user_id: int):
     """Return (group, members_with_names, is_owner) or (None, [], False)."""
     async with async_session() as session:
@@ -79,8 +77,6 @@ async def _show_family_menu(target, user_id: int, *, edit: bool = False, prefix:
         await target.answer(text, reply_markup=kb)
 
 
-# ---------- Entry ----------
-
 @router.callback_query(F.data == "open_family")
 async def open_family(callback: CallbackQuery, state: FSMContext):
     await state.clear()
@@ -94,8 +90,6 @@ async def family_back(callback: CallbackQuery, state: FSMContext):
     await _show_family_menu(callback.message, callback.from_user.id, edit=True)
     await callback.answer()
 
-
-# ---------- Create group ----------
 
 @router.callback_query(F.data == "family_create")
 async def family_create_start(callback: CallbackQuery, state: FSMContext):
@@ -118,7 +112,6 @@ async def family_create_done(message: Message, state: FSMContext):
         return
 
     async with async_session() as session:
-        # Check if already in a group
         result = await session.execute(
             select(FamilyMember).where(FamilyMember.user_id == message.from_user.id)
         )
@@ -149,8 +142,6 @@ async def family_create_done(message: Message, state: FSMContext):
     )
 
 
-# ---------- Join by code ----------
-
 @router.callback_query(F.data == "family_join")
 async def family_join_start(callback: CallbackQuery, state: FSMContext):
     if not await check_premium_feature(callback.from_user.id):
@@ -173,7 +164,6 @@ async def family_join_done(message: Message, state: FSMContext):
         return
 
     async with async_session() as session:
-        # Check if already in a group
         result = await session.execute(
             select(FamilyMember).where(FamilyMember.user_id == message.from_user.id)
         )
@@ -203,15 +193,12 @@ async def family_join_done(message: Message, state: FSMContext):
     )
 
 
-# ---------- Join via deep link ----------
-
 async def handle_join_deeplink(message: Message, code: str):
     """Called from start.py when /start join_XXXX is received."""
     if not await check_premium_feature(message.from_user.id):
         await message.answer(premium_only_message("Семейный бюджет"))
         return
     async with async_session() as session:
-        # Check if already in a group
         result = await session.execute(
             select(FamilyMember).where(FamilyMember.user_id == message.from_user.id)
         )
@@ -236,7 +223,7 @@ async def handle_join_deeplink(message: Message, code: str):
     await message.answer(f"✅ Вы присоединились к группе «{group.name}»!")
 
 
-# ---------- Kick member (owner only) ----------
+# Kick member (owner only)
 
 @router.callback_query(F.data.startswith("family_kick_"))
 async def family_kick(callback: CallbackQuery):
@@ -280,8 +267,6 @@ async def family_kick(callback: CallbackQuery):
     await callback.answer()
 
 
-# ---------- Leave group ----------
-
 @router.callback_query(F.data == "family_leave")
 async def family_leave(callback: CallbackQuery):
     async with async_session() as session:
@@ -315,7 +300,7 @@ async def family_leave(callback: CallbackQuery):
     await callback.answer()
 
 
-# ---------- Refresh invite code (owner) ----------
+# Refresh invite code (owner)
 
 @router.callback_query(F.data == "family_new_code")
 async def family_new_code(callback: CallbackQuery):

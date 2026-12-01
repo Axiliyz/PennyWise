@@ -100,8 +100,6 @@ def _list_text(budgets, in_family, fm):
     return text
 
 
-# ---------- List ----------
-
 @router.callback_query(F.data == "open_budgets")
 async def open_budgets(callback: CallbackQuery, state: FSMContext):
     if not await check_premium_feature(callback.from_user.id):
@@ -135,8 +133,6 @@ async def bdg_back(callback: CallbackQuery, state: FSMContext):
     )
     await callback.answer()
 
-
-# ---------- Add ----------
 
 @router.callback_query(F.data == "bdg_add")
 async def bdg_add_pick_cat(callback: CallbackQuery, state: FSMContext):
@@ -210,8 +206,6 @@ async def bdg_set_amount(message: Message, state: FSMContext):
     )
 
 
-# ---------- Detail view ----------
-
 @router.callback_query(F.data.startswith("bdg_view_"))
 async def bdg_view(callback: CallbackQuery):
     category = callback.data[len("bdg_view_"):]
@@ -277,8 +271,6 @@ async def bdg_view(callback: CallbackQuery):
     await callback.answer()
 
 
-# ---------- Edit ----------
-
 @router.callback_query(F.data.startswith("bdg_edit_"))
 async def bdg_edit_start(callback: CallbackQuery, state: FSMContext):
     category = callback.data[len("bdg_edit_"):]
@@ -330,8 +322,6 @@ async def bdg_edit_amount(message: Message, state: FSMContext):
     )
 
 
-# ---------- Delete ----------
-
 @router.callback_query(F.data.startswith("bdg_del_"))
 async def bdg_delete(callback: CallbackQuery):
     category = callback.data[len("bdg_del_"):]
@@ -363,8 +353,6 @@ async def bdg_delete(callback: CallbackQuery):
     await callback.message.edit_text(text, reply_markup=budget_list_kb(budgets, free_cats, in_family, fm))
     await callback.answer("Удалено")
 
-
-# ---------- Family mode toggle ----------
 
 @router.callback_query(F.data == "fm_toggle_bdg")
 async def fm_toggle_bdg(callback: CallbackQuery, state: FSMContext):

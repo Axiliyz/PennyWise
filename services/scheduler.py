@@ -14,8 +14,6 @@ from services.summary import generate_summary
 logger = logging.getLogger(__name__)
 
 
-# ---------- Регулярные платежи ----------
-
 def next_run_monthly(day: int) -> datetime:
     now = datetime.now()
     last_day = calendar.monthrange(now.year, now.month)[1]
@@ -71,8 +69,6 @@ async def process_recurring():
         await session.commit()
 
 
-# ---------- Автосводки ----------
-
 def _should_send(settings: SummarySettings, now: datetime) -> bool:
     if not settings.enabled:
         return False
@@ -121,8 +117,6 @@ async def send_scheduled_summaries(bot: Bot):
         await session.commit()
 
 
-# ---------- Напоминания о вводе ----------
-
 async def send_reminders(bot: Bot):
     """Send evening reminders to users who haven't recorded any transactions today."""
     now = datetime.now()
@@ -166,8 +160,6 @@ async def send_reminders(bot: Bot):
 
         await session.commit()
 
-
-# ---------- Главный цикл ----------
 
 async def scheduler_loop(bot: Bot):
     while True:

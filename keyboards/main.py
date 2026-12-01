@@ -186,8 +186,6 @@ def confirm_currency_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-# ---------- Transaction confirmation ----------
-
 def confirm_transaction_kb(
     txn_type: str,
     in_family: bool = False,
@@ -247,8 +245,6 @@ def undo_kb(txn_id: int) -> InlineKeyboardMarkup:
     ]])
 
 
-# ---------- Delete confirmations ----------
-
 def delete_last_preview_kb(txn_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text="🗑 Да, удалить", callback_data=f"del_last_yes_{txn_id}"),
@@ -283,8 +279,6 @@ def edit_txn_field_kb() -> InlineKeyboardMarkup:
     ])
 
 
-# ---------- Import ----------
-
 def import_confirm_kb(
     count: int,
     bank: str,
@@ -302,8 +296,6 @@ def import_confirm_kb(
         rows.append([InlineKeyboardButton(text=label, callback_data="import_toggle_family")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
-
-# ---------- Category budgets ----------
 
 def budget_list_kb(
     budgets: list[dict],
@@ -374,8 +366,6 @@ def edit_cat_kb(cats: list) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-# ---------- Quick templates ----------
-
 def templates_kb(templates: list[dict], currency: str) -> InlineKeyboardMarkup:
     """Show user's quick templates.
     templates: [{"id": int, "amount": float, "category": str, "description": str|None, "type": str}]
@@ -409,8 +399,6 @@ def tpl_delete_confirm_kb(tpl_id: int) -> InlineKeyboardMarkup:
     ]])
 
 
-# ---------- Reminder settings ----------
-
 REMINDER_HOURS = [18, 19, 20, 21, 22]
 
 
@@ -429,8 +417,6 @@ def reminder_hour_kb() -> InlineKeyboardMarkup:
         for h in REMINDER_HOURS
     ]])
 
-
-# ---------- Family / shared budget ----------
 
 def family_main_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -454,8 +440,6 @@ def family_members_kb(members: list[dict], is_owner: bool, current_user_id: int)
     rows.append([InlineKeyboardButton(text="◀️ Назад", callback_data="settings_back")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
-
-# ---------- History detail ----------
 
 _NUM_EMOJIS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
 

@@ -19,8 +19,6 @@ class CategoryForm(StatesGroup):
     waiting_name = State()
 
 
-# ---------- Клавиатуры ----------
-
 def categories_kb(income_cats: list, expense_cats: list) -> InlineKeyboardMarkup:
     rows = []
 
@@ -48,8 +46,6 @@ def type_select_kb() -> InlineKeyboardMarkup:
         InlineKeyboardButton(text="📉 Расход", callback_data="cat_type_expense"),
     ]])
 
-
-# ---------- Helpers ----------
 
 async def _load_and_show(target, user_id: int):
     """Send or edit category list. target — Message or CallbackQuery.message."""
@@ -83,8 +79,6 @@ async def _load_and_show(target, user_id: int):
     else:
         await target.edit_text(text, reply_markup=kb)
 
-
-# ---------- Хэндлеры ----------
 
 @router.callback_query(F.data == "open_categories")
 async def open_categories(callback: CallbackQuery, state: FSMContext):
@@ -125,7 +119,6 @@ async def cat_got_name(message: Message, state: FSMContext):
     cat_type = data["cat_type"]
 
     async with async_session() as session:
-        # Проверка дубликата
         existing = await session.execute(
             select(UserCategory).where(
                 UserCategory.user_id == message.from_user.id,

@@ -24,16 +24,12 @@ _PERIOD_LABELS = {"a": "Всё время", "m": "Месяц",      "w": "Нед
 _ON, _OFF = "●", "○"
 
 
-# ---------- FSM ----------
-
 class EditTxnState(StatesGroup):
     choosing_field = State()
     editing_amount = State()
     editing_description = State()
     editing_category = State()
 
-
-# ---------- Keyboards ----------
 
 def _filter_rows(flt: str) -> list:
     tc, pc = flt[0], flt[1]
@@ -88,8 +84,6 @@ def _filter_only_kb(flt: str, in_family: bool = False, family_mode: bool = True)
         rows.append([InlineKeyboardButton(text=label, callback_data=f"fm_toggle_hist_{flt}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
-
-# ---------- Helpers ----------
 
 async def render_history(user_id: int, page: int, flt: str = "aa") -> tuple[str, InlineKeyboardMarkup | None, bool]:
     tc, pc = flt[0], flt[1]
@@ -185,8 +179,6 @@ async def _txn_edit_text(txn: Transaction, currency: str) -> str:
         f"Что изменить?"
     )
 
-
-# ---------- History handlers ----------
 
 @router.message(F.text == "📋 История")
 async def show_history(message: Message):
@@ -335,8 +327,6 @@ async def delete_transaction(callback: CallbackQuery):
     text, kb, _ = await render_history(callback.from_user.id, page, flt)
     await callback.message.edit_text(text, reply_markup=kb)
 
-
-# ---------- Edit transaction handlers ----------
 
 @router.callback_query(F.data.startswith("edit_txn_"))
 async def edit_txn_start(callback: CallbackQuery, state: FSMContext):
@@ -509,8 +499,6 @@ async def edit_choosing_stray(message: Message):
 async def edit_category_stray(message: Message):
     await message.answer("Выбери категорию из кнопок выше.")
 
-
-# ---------- Family mode toggle ----------
 
 @router.callback_query(F.data.startswith("fm_toggle_hist_"))
 async def fm_toggle_hist(callback: CallbackQuery):
