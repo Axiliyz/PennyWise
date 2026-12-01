@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, String, ForeignKey, func
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, String, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -51,9 +51,9 @@ class RecurringPayment(Base):
     amount: Mapped[float] = mapped_column(Float)
     category: Mapped[str] = mapped_column(String(32))
     description: Mapped[str | None] = mapped_column(String(256), nullable=True)
-    type: Mapped[str] = mapped_column(String(7))       # income / expense
-    period: Mapped[str] = mapped_column(String(10))    # monthly / weekly
-    day: Mapped[int] = mapped_column()                 # день месяца (1-31) или день недели (0=пн)
+    type: Mapped[str] = mapped_column(String(7))  # income / expense
+    period: Mapped[str] = mapped_column(String(10))  # monthly / weekly
+    day: Mapped[int] = mapped_column()  # день месяца (1-31) или день недели (0=пн)
     next_run: Mapped[datetime] = mapped_column(DateTime)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
@@ -103,9 +103,9 @@ class SummarySettings(Base):
 
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), primary_key=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    period: Mapped[str] = mapped_column(String(10), default="weekly")   # weekly / monthly
-    day: Mapped[int] = mapped_column(default=0)                         # 0=пн для weekly, 1-31 для monthly
-    hour: Mapped[int] = mapped_column(default=9)                        # час отправки
+    period: Mapped[str] = mapped_column(String(10), default="weekly")  # weekly / monthly
+    day: Mapped[int] = mapped_column(default=0)  # 0=пн для weekly, 1-31 для monthly
+    hour: Mapped[int] = mapped_column(default=9)  # час отправки
     last_sent: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
@@ -125,5 +125,5 @@ class ReminderSettings(Base):
 
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), primary_key=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
-    hour: Mapped[int] = mapped_column(default=21)                       # час напоминания (по умолчанию 21:00)
+    hour: Mapped[int] = mapped_column(default=21)  # час напоминания (по умолчанию 21:00)
     last_sent: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

@@ -1,6 +1,6 @@
-from aiogram import Router, F
+from aiogram import F, Router
 from aiogram.filters import Command
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 router = Router()
 
@@ -212,10 +212,7 @@ def _help_kb(section: str) -> InlineKeyboardMarkup:
     info = SECTIONS[section]
     rows = []
     for row_def in info.get("keyboard", []):
-        rows.append([
-            InlineKeyboardButton(text=label, callback_data=cb)
-            for label, cb in row_def
-        ])
+        rows.append([InlineKeyboardButton(text=label, callback_data=cb) for label, cb in row_def])
     if section != "main":
         rows.append([InlineKeyboardButton(text="◀️ Назад к справке", callback_data="help_section_main")])
     return InlineKeyboardMarkup(inline_keyboard=rows)

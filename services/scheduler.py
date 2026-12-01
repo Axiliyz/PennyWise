@@ -26,8 +26,9 @@ def next_run_monthly(day: int) -> datetime:
         month = now.month + 1 if now.month < 12 else 1
         year = now.year if now.month < 12 else now.year + 1
         last_day = calendar.monthrange(year, month)[1]
-        candidate = now.replace(year=year, month=month, day=min(day, last_day),
-                                hour=0, minute=0, second=0, microsecond=0)
+        candidate = now.replace(
+            year=year, month=month, day=min(day, last_day), hour=0, minute=0, second=0, microsecond=0
+        )
     return candidate
 
 
@@ -48,7 +49,7 @@ async def process_recurring():
     async with async_session() as session:
         rows = await session.execute(
             select(RecurringPayment).where(
-                RecurringPayment.is_active == True,
+                RecurringPayment.is_active.is_(True),
                 RecurringPayment.next_run <= now,
             )
         )
@@ -137,10 +138,12 @@ async def send_reminders(bot: Bot):
 
             # Check if user has any transactions today
             txn_count = await session.execute(
-                select(Transaction.id).where(
+                select(Transaction.id)
+                .where(
                     Transaction.user_id == r.user_id,
                     Transaction.created_at >= today_start,
-                ).limit(1)
+                )
+                .limit(1)
             )
             if txn_count.scalar_one_or_none() is not None:
                 # Has transactions today — no reminder needed

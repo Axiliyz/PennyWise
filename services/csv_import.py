@@ -44,8 +44,6 @@ _CATEGORY_MAP: dict[str, str] = {
     "Мобильная связь": "Услуги",
     "Интернет": "Услуги",
     "Образование": "Услуги",
-    "Переводы": "Прочее",
-    "Наличные": "Прочее",
     "Другое": "Прочее",
     # Sber
     "Зарплата": "Зарплата",
@@ -199,9 +197,8 @@ class SberParser(_BankParser):
     def detect(headers: list[str]) -> bool:
         h_set = {h for h in headers}
         # Sber variants: different export formats
-        return (
-            ("сумма" in h_set and "категория" in h_set and "дата" in h_set)
-            or ("дата операции" in h_set and "сумма" in h_set and "описание операции" in h_set)
+        return ("сумма" in h_set and "категория" in h_set and "дата" in h_set) or (
+            "дата операции" in h_set and "сумма" in h_set and "описание операции" in h_set
         )
 
     @staticmethod
@@ -218,9 +215,7 @@ class SberParser(_BankParser):
 
         raw_category = row.get("категория", "")
         description = (
-            row.get("описание", "")
-            or row.get("описание операции", "")
-            or row.get("назначение платежа", "")
+            row.get("описание", "") or row.get("описание операции", "") or row.get("назначение платежа", "")
         ).strip()
 
         if amount > 0:
@@ -342,9 +337,7 @@ def parse_csv(
 
     if parser is None:
         raise ValueError(
-            "Не удалось определить формат CSV.\n"
-            "Поддерживаются: Тинькофф, Сбер.\n"
-            "Или CSV с колонками: дата, сумма."
+            "Не удалось определить формат CSV.\nПоддерживаются: Тинькофф, Сбер.\nИли CSV с колонками: дата, сумма."
         )
 
     transactions: list[ImportedTransaction] = []

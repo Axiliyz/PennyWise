@@ -13,16 +13,12 @@ def _run_migrations(conn):
     result = conn.execute(text("PRAGMA table_info(transactions)"))
     columns = [row[1] for row in result]
     if "is_family" not in columns:
-        conn.execute(
-            text("ALTER TABLE transactions ADD COLUMN is_family BOOLEAN DEFAULT 0")
-        )
+        conn.execute(text("ALTER TABLE transactions ADD COLUMN is_family BOOLEAN DEFAULT 0"))
 
     result = conn.execute(text("PRAGMA table_info(users)"))
     columns = [row[1] for row in result]
     if "family_mode" not in columns:
-        conn.execute(
-            text("ALTER TABLE users ADD COLUMN family_mode BOOLEAN DEFAULT 1")
-        )
+        conn.execute(text("ALTER TABLE users ADD COLUMN family_mode BOOLEAN DEFAULT 1"))
     if "is_premium" not in columns:
         conn.execute(text("ALTER TABLE users ADD COLUMN is_premium BOOLEAN DEFAULT 0"))
     if "premium_until" not in columns:
@@ -37,9 +33,7 @@ def _run_migrations(conn):
     result = conn.execute(text("PRAGMA table_info(category_budgets)"))
     columns = [row[1] for row in result]
     if "is_family" not in columns:
-        conn.execute(
-            text("ALTER TABLE category_budgets ADD COLUMN is_family BOOLEAN DEFAULT 0")
-        )
+        conn.execute(text("ALTER TABLE category_budgets ADD COLUMN is_family BOOLEAN DEFAULT 0"))
 
 
 async def init_db():

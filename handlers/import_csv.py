@@ -1,20 +1,20 @@
 import logging
 from datetime import datetime
 
-from aiogram import Router, F, Bot
+from aiogram import Bot, F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import Message, CallbackQuery
+from aiogram.types import CallbackQuery, Message
 
 from db.engine import async_session
-from db.models import User, Transaction
+from db.models import Transaction, User
 from keyboards.main import import_confirm_kb
-from services.csv_import import parse_csv, ImportedTransaction
-from services.pdf_import import parse_pdf, extract_pdf_text
 from services.ai_parser import parse_pdf_transactions
+from services.csv_import import ImportedTransaction, parse_csv
 from services.limits import check_premium_feature, premium_only_message
-from utils.helpers import format_amount, get_user_categories, get_family_ids
+from services.pdf_import import extract_pdf_text, parse_pdf
+from utils.helpers import format_amount, get_family_ids, get_user_categories
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -83,9 +83,7 @@ async def _show_import_preview(
     for t in expenses:
         cat_totals[t.category] = cat_totals.get(t.category, 0) + t.amount
     top_cats = sorted(cat_totals.items(), key=lambda x: x[1], reverse=True)[:5]
-    cat_lines = "\n".join(
-        f"  • {cat}: {format_amount(amt, currency)}" for cat, amt in top_cats
-    )
+    cat_lines = "\n".join(f"  • {cat}: {format_amount(amt, currency)}" for cat, amt in top_cats)
 
     text = (
         f"📄 Источник: {bank_name}\n"
@@ -120,7 +118,8 @@ async def _show_import_preview(
     await waiting_msg.edit_text(
         text,
         reply_markup=import_confirm_kb(
-            len(transactions), bank_name,
+            len(transactions),
+            bank_name,
             in_family=in_family,
         ),
     )
@@ -155,16 +154,12 @@ async def _parse_pdf_with_fallback(
     pdf_text = extract_pdf_text(file_bytes)
 
     if not pdf_text.strip():
-        raise ValueError(
-            "Не удалось извлечь текст из PDF.\n"
-            "Возможно, это скан — попробуй отправить как фото."
-        )
+        raise ValueError("Не удалось извлечь текст из PDF.\nВозможно, это скан — попробуй отправить как фото.")
 
     ai_results = await parse_pdf_transactions(pdf_text, user_cats_raw)
     if not ai_results:
         raise ValueError(
-            "Не удалось распознать транзакции из PDF.\n"
-            "Попробуй другой формат выписки или отправь как фото."
+            "Не удалось распознать транзакции из PDF.\nПопробуй другой формат выписки или отправь как фото."
         )
 
     transactions = []
@@ -181,13 +176,15 @@ async def _parse_pdf_with_fallback(
             logger.warning("Could not parse AI date %r, using now()", raw_date)
             date = datetime.now()
 
-        transactions.append(ImportedTransaction(
-            amount=item["amount"],
-            category=item.get("category", "Прочее"),
-            description=item.get("description", "")[:256],
-            type=item.get("type", "expense"),
-            date=date,
-        ))
+        transactions.append(
+            ImportedTransaction(
+                amount=item["amount"],
+                category=item.get("category", "Прочее"),
+                description=item.get("description", "")[:256],
+                type=item.get("type", "expense"),
+                date=date,
+            )
+        )
 
     return "PDF выписка (AI)", transactions
 
@@ -209,6 +206,7 @@ async def cmd_import(message: Message, state: FSMContext):
 
 
 # Receive file (in import state)
+
 
 @router.message(ImportState.waiting_file, F.document)
 async def handle_import_file(message: Message, bot: Bot, state: FSMContext):
@@ -246,7 +244,9 @@ async def handle_import_file(message: Message, bot: Bot, state: FSMContext):
     try:
         if is_pdf_file:
             bank_name, transactions = await _parse_pdf_with_fallback(
-                file_bytes, user_cats_raw, waiting_msg,
+                file_bytes,
+                user_cats_raw,
+                waiting_msg,
             )
         else:
             user_cats = [c["name"] for c in user_cats_raw]
@@ -268,6 +268,7 @@ async def import_not_document(message: Message):
 
 
 # Auto-detect PDF in chat (no /import needed)
+
 
 @router.message(_is_pdf_document)
 async def handle_pdf_auto(message: Message, bot: Bot, state: FSMContext):
@@ -301,7 +302,9 @@ async def handle_pdf_auto(message: Message, bot: Bot, state: FSMContext):
 
     try:
         bank_name, transactions = await _parse_pdf_with_fallback(
-            file_bytes, user_cats_raw, waiting_msg,
+            file_bytes,
+            user_cats_raw,
+            waiting_msg,
         )
     except ValueError as e:
         await waiting_msg.edit_text(f"⚠️ {e}")
@@ -375,8 +378,10 @@ async def import_toggle_family(callback: CallbackQuery, state: FSMContext):
     bank_name = data["import_bank"]
     await callback.message.edit_reply_markup(
         reply_markup=import_confirm_kb(
-            len(txn_dicts), bank_name,
-            in_family=True, is_family_txn=new_val,
+            len(txn_dicts),
+            bank_name,
+            in_family=True,
+            is_family_txn=new_val,
         )
     )
     label = "👨‍👩‍👧 В группу" if new_val else "👤 Личный"

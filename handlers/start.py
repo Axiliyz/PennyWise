@@ -1,15 +1,15 @@
 from datetime import datetime
 
 from aiogram import Router
-from aiogram.filters import CommandStart, CommandObject
+from aiogram.filters import CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 
 from db.engine import async_session
-from db.models import User, Transaction
+from db.models import Transaction, User
 from keyboards.main import main_menu_kb
-from utils.helpers import format_amount, seed_default_categories, ensure_default_categories, family_txn_filter
+from utils.helpers import ensure_default_categories, family_txn_filter, format_amount, seed_default_categories
 
 router = Router()
 
@@ -32,6 +32,7 @@ async def cmd_start(message: Message, state: FSMContext, command: CommandObject)
                     await seed_default_categories(user.id, session)
                     await session.commit()
             from handlers.family import handle_join_deeplink
+
             await handle_join_deeplink(message, code)
             return
 

@@ -1,17 +1,17 @@
 import io
 from datetime import datetime
 
-from aiogram import Router, F
+from aiogram import F, Router
 from aiogram.filters import Command
-from aiogram.types import Message, BufferedInputFile
+from aiogram.types import BufferedInputFile, Message
 from openpyxl import Workbook
-from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from sqlalchemy import select
 
 from db.engine import async_session
 from db.models import Transaction, User
 from services.limits import check_premium_feature, premium_only_message
-from utils.helpers import format_amount, family_txn_filter
+from utils.helpers import family_txn_filter
 
 router = Router()
 
@@ -24,16 +24,11 @@ async def export_excel(message: Message):
         return
     async with async_session() as session:
         user = await session.get(User, message.from_user.id)
-        currency = user.currency if user else "RUB"
         fm = user.family_mode if user else True
 
         txn_filter = await family_txn_filter(message.from_user.id, session, family_mode=fm)
 
-        rows = await session.execute(
-            select(Transaction)
-            .where(txn_filter)
-            .order_by(Transaction.created_at.desc())
-        )
+        rows = await session.execute(select(Transaction).where(txn_filter).order_by(Transaction.created_at.desc()))
         transactions = rows.scalars().all()
 
     if not transactions:

@@ -1,18 +1,20 @@
-from aiogram import Router, F
+from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
-    Message, CallbackQuery,
-    InlineKeyboardMarkup, InlineKeyboardButton,
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
 )
 from sqlalchemy import select
 
 from db.engine import async_session
 from db.models import RecurringPayment
-from services.ai_parser import parse_transaction
-from services.scheduler import compute_next_run
-from services.limits import check_recurring_limit, recurring_limit_message
 from keyboards.main import rec_delete_confirm_kb, rec_info_kb
+from services.ai_parser import parse_transaction
+from services.limits import check_recurring_limit, recurring_limit_message
+from services.scheduler import compute_next_run
 from utils.helpers import format_amount, get_user_categories
 
 router = Router()
@@ -32,37 +34,44 @@ def recurring_list_kb(payments: list) -> InlineKeyboardMarkup:
         emoji = "📉" if p.type == "expense" else "📈"
         active = "✅" if p.is_active else "⏸"
         label = f"{active} {emoji} {p.description or p.category} — {p.amount:,.0f}"
-        rows.append([
-            InlineKeyboardButton(text=label[:40], callback_data=f"rec_info_{p.id}"),
-            InlineKeyboardButton(text="🗑", callback_data=f"rec_del_{p.id}"),
-        ])
+        rows.append(
+            [
+                InlineKeyboardButton(text=label[:40], callback_data=f"rec_info_{p.id}"),
+                InlineKeyboardButton(text="🗑", callback_data=f"rec_del_{p.id}"),
+            ]
+        )
     rows.append([InlineKeyboardButton(text="➕ Добавить", callback_data="rec_add")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def period_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="📅 Ежемесячно", callback_data="rec_period_monthly"),
-        InlineKeyboardButton(text="📆 Еженедельно", callback_data="rec_period_weekly"),
-    ]])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="📅 Ежемесячно", callback_data="rec_period_monthly"),
+                InlineKeyboardButton(text="📆 Еженедельно", callback_data="rec_period_weekly"),
+            ]
+        ]
+    )
 
 
 def day_of_month_kb() -> InlineKeyboardMarkup:
     rows = []
     for start in range(1, 32, 7):
         row = [
-            InlineKeyboardButton(text=str(d), callback_data=f"rec_day_{d}")
-            for d in range(start, min(start + 7, 32))
+            InlineKeyboardButton(text=str(d), callback_data=f"rec_day_{d}") for d in range(start, min(start + 7, 32))
         ]
         rows.append(row)
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def day_of_week_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=DAYS_RU[i], callback_data=f"rec_day_{i}") for i in range(5)],
-        [InlineKeyboardButton(text=DAYS_RU[i], callback_data=f"rec_day_{i}") for i in range(5, 7)],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=DAYS_RU[i], callback_data=f"rec_day_{i}") for i in range(5)],
+            [InlineKeyboardButton(text=DAYS_RU[i], callback_data=f"rec_day_{i}") for i in range(5, 7)],
+        ]
+    )
 
 
 @router.message(F.text == "🔄 Регулярные")
@@ -95,10 +104,7 @@ async def rec_add_start(callback: CallbackQuery, state: FSMContext):
         await callback.message.answer(recurring_limit_message(count, limit))
         await callback.answer()
         return
-    await callback.message.answer(
-        "Напиши платёж как обычно:\n"
-        "Например: «Аренда 30000» или «Зарплата 120000»"
-    )
+    await callback.message.answer("Напиши платёж как обычно:\nНапример: «Аренда 30000» или «Зарплата 120000»")
     await state.set_state(RecurringForm.waiting_text)
     await callback.answer()
 
@@ -116,6 +122,7 @@ async def rec_got_text(message: Message, state: FSMContext):
 
     async with async_session() as session:
         from db.models import User
+
         user = await session.get(User, message.from_user.id)
         currency = user.currency if user else "RUB"
 

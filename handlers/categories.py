@@ -1,9 +1,11 @@
-from aiogram import Router, F
+from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
-    CallbackQuery, Message,
-    InlineKeyboardMarkup, InlineKeyboardButton,
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
 )
 from sqlalchemy import select
 
@@ -24,36 +26,42 @@ def categories_kb(income_cats: list, expense_cats: list) -> InlineKeyboardMarkup
 
     rows.append([InlineKeyboardButton(text="── 📈 Доходы ──", callback_data="cat_ignore")])
     for c in income_cats:
-        rows.append([
-            InlineKeyboardButton(text=c.name, callback_data="cat_ignore"),
-            InlineKeyboardButton(text="🗑", callback_data=f"cat_del_{c.id}"),
-        ])
+        rows.append(
+            [
+                InlineKeyboardButton(text=c.name, callback_data="cat_ignore"),
+                InlineKeyboardButton(text="🗑", callback_data=f"cat_del_{c.id}"),
+            ]
+        )
 
     rows.append([InlineKeyboardButton(text="── 📉 Расходы ──", callback_data="cat_ignore")])
     for c in expense_cats:
-        rows.append([
-            InlineKeyboardButton(text=c.name, callback_data="cat_ignore"),
-            InlineKeyboardButton(text="🗑", callback_data=f"cat_del_{c.id}"),
-        ])
+        rows.append(
+            [
+                InlineKeyboardButton(text=c.name, callback_data="cat_ignore"),
+                InlineKeyboardButton(text="🗑", callback_data=f"cat_del_{c.id}"),
+            ]
+        )
 
     rows.append([InlineKeyboardButton(text="➕ Добавить категорию", callback_data="cat_add")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def type_select_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="📈 Доход", callback_data="cat_type_income"),
-        InlineKeyboardButton(text="📉 Расход", callback_data="cat_type_expense"),
-    ]])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="📈 Доход", callback_data="cat_type_income"),
+                InlineKeyboardButton(text="📉 Расход", callback_data="cat_type_expense"),
+            ]
+        ]
+    )
 
 
 async def _load_and_show(target, user_id: int):
     """Send or edit category list. target — Message or CallbackQuery.message."""
     async with async_session() as session:
         result = await session.execute(
-            select(UserCategory)
-            .where(UserCategory.user_id == user_id)
-            .order_by(UserCategory.type, UserCategory.name)
+            select(UserCategory).where(UserCategory.user_id == user_id).order_by(UserCategory.type, UserCategory.name)
         )
         cats = result.scalars().all()
 
@@ -129,11 +137,13 @@ async def cat_got_name(message: Message, state: FSMContext):
             await message.answer(f"Категория «{name}» уже существует. Введи другое название:")
             return
 
-        session.add(UserCategory(
-            user_id=message.from_user.id,
-            name=name,
-            type=cat_type,
-        ))
+        session.add(
+            UserCategory(
+                user_id=message.from_user.id,
+                name=name,
+                type=cat_type,
+            )
+        )
         await session.commit()
 
     await state.clear()

@@ -1,16 +1,16 @@
 from datetime import datetime
 
-from aiogram import Router, F
+from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 
 from db.engine import async_session
-from db.models import User, Transaction, CategoryBudget, UserCategory
-from keyboards.main import budget_list_kb, budget_cat_picker_kb, budget_detail_kb
+from db.models import CategoryBudget, Transaction, User, UserCategory
+from keyboards.main import budget_cat_picker_kb, budget_detail_kb, budget_list_kb
 from services.limits import check_premium_feature, premium_only_message
-from utils.helpers import format_amount, get_family_ids, family_txn_filter
+from utils.helpers import family_txn_filter, format_amount, get_family_ids
 
 router = Router()
 
@@ -77,11 +77,13 @@ async def _get_budget_data(user_id: int):
 
     budget_data = []
     for b in budgets:
-        budget_data.append({
-            "category": b.category,
-            "limit": b.monthly_limit,
-            "spent": spent_map.get(b.category, 0),
-        })
+        budget_data.append(
+            {
+                "category": b.category,
+                "limit": b.monthly_limit,
+                "spent": spent_map.get(b.category, 0),
+            }
+        )
     budget_data.sort(key=lambda x: x["category"])
 
     return budget_data, cats_without_budget, currency, in_family, fm
@@ -110,9 +112,7 @@ async def open_budgets(callback: CallbackQuery, state: FSMContext):
     budgets, free_cats, currency, in_family, fm = await _get_budget_data(callback.from_user.id)
 
     if not budgets and not free_cats:
-        await callback.message.edit_text(
-            "У вас нет категорий расходов. Сначала добавьте категории в настройках."
-        )
+        await callback.message.edit_text("У вас нет категорий расходов. Сначала добавьте категории в настройках.")
         await callback.answer()
         return
 
@@ -149,12 +149,10 @@ async def bdg_add_pick_cat(callback: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data.startswith("bdg_setcat_"))
 async def bdg_setcat(callback: CallbackQuery, state: FSMContext):
-    category = callback.data[len("bdg_setcat_"):]
+    category = callback.data[len("bdg_setcat_") :]
     await state.set_state(BudgetState.waiting_for_amount)
     await state.update_data(budget_category=category)
-    await callback.message.edit_text(
-        f"💰 Введите месячный лимит для категории «{category}»:"
-    )
+    await callback.message.edit_text(f"💰 Введите месячный лимит для категории «{category}»:")
     await callback.answer()
 
 
@@ -192,23 +190,23 @@ async def bdg_set_amount(message: Message, state: FSMContext):
         if existing:
             existing.monthly_limit = limit
         else:
-            session.add(CategoryBudget(
-                user_id=message.from_user.id,
-                category=category,
-                monthly_limit=limit,
-                is_family=is_fam,
-            ))
+            session.add(
+                CategoryBudget(
+                    user_id=message.from_user.id,
+                    category=category,
+                    monthly_limit=limit,
+                    is_family=is_fam,
+                )
+            )
         await session.commit()
 
     await state.clear()
-    await message.answer(
-        f"✅ Бюджет установлен: {category} — {format_amount(limit, currency)}/мес"
-    )
+    await message.answer(f"✅ Бюджет установлен: {category} — {format_amount(limit, currency)}/мес")
 
 
 @router.callback_query(F.data.startswith("bdg_view_"))
 async def bdg_view(callback: CallbackQuery):
-    category = callback.data[len("bdg_view_"):]
+    category = callback.data[len("bdg_view_") :]
     month_start = datetime.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
     async with async_session() as session:
@@ -273,12 +271,10 @@ async def bdg_view(callback: CallbackQuery):
 
 @router.callback_query(F.data.startswith("bdg_edit_"))
 async def bdg_edit_start(callback: CallbackQuery, state: FSMContext):
-    category = callback.data[len("bdg_edit_"):]
+    category = callback.data[len("bdg_edit_") :]
     await state.set_state(BudgetState.editing_amount)
     await state.update_data(budget_category=category)
-    await callback.message.edit_text(
-        f"💰 Введите новый лимит для «{category}»:"
-    )
+    await callback.message.edit_text(f"💰 Введите новый лимит для «{category}»:")
     await callback.answer()
 
 
@@ -317,14 +313,12 @@ async def bdg_edit_amount(message: Message, state: FSMContext):
             await session.commit()
 
     await state.clear()
-    await message.answer(
-        f"✅ Лимит обновлён: {category} — {format_amount(limit, currency)}/мес"
-    )
+    await message.answer(f"✅ Лимит обновлён: {category} — {format_amount(limit, currency)}/мес")
 
 
 @router.callback_query(F.data.startswith("bdg_del_"))
 async def bdg_delete(callback: CallbackQuery):
-    category = callback.data[len("bdg_del_"):]
+    category = callback.data[len("bdg_del_") :]
 
     async with async_session() as session:
         user = await session.get(User, callback.from_user.id)

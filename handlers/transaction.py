@@ -1,28 +1,40 @@
 import logging
 from datetime import datetime, timedelta
 
-from aiogram import Router, F, Bot
+from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
-from sqlalchemy import select, func
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from sqlalchemy import func, select
 
 from db.engine import async_session
-from db.models import User, Transaction, CategoryBudget
-from keyboards.main import confirm_transaction_kb, category_picker_kb, undo_kb, confirm_currency_kb, confirm_date_kb
-from services.ai_parser import parse_transaction, parse_receipt
-from services.voice import transcribe_voice
+from db.models import CategoryBudget, Transaction, User
+from keyboards.main import category_picker_kb, confirm_currency_kb, confirm_date_kb, confirm_transaction_kb, undo_kb
+from services.ai_parser import parse_receipt, parse_transaction
 from services.limits import (
-    check_and_use_ai, check_and_use_voice,
-    ai_limit_message, voice_limit_message,
+    ai_limit_message,
+    check_and_use_ai,
+    check_and_use_voice,
+    voice_limit_message,
 )
-from utils.helpers import format_amount, get_user_categories, get_family_ids, family_txn_filter
+from services.voice import transcribe_voice
+from utils.helpers import family_txn_filter, format_amount, get_family_ids, get_user_categories
 
 logger = logging.getLogger(__name__)
 
 router = Router()
 
-MENU_BUTTONS = {"📊 Статистика", "📋 История", "⚡ Шаблоны", "☰ Меню", "📥 Скачать Excel", "⚙️ Настройки", "🔄 Регулярные", "📤 Импорт выписки", "❓ Справка"}
+MENU_BUTTONS = {
+    "📊 Статистика",
+    "📋 История",
+    "⚡ Шаблоны",
+    "☰ Меню",
+    "📥 Скачать Excel",
+    "⚙️ Настройки",
+    "🔄 Регулярные",
+    "📤 Импорт выписки",
+    "❓ Справка",
+}
 
 
 class TransactionConfirm(StatesGroup):
@@ -57,8 +69,7 @@ def _cat_kb(user_cats: list) -> object:
     all_cats = [c["name"] for c in user_cats]
     if not all_cats:
         # Absolute fallback if user somehow has zero categories
-        all_cats = ["Еда", "Транспорт", "Жилье", "Развлечения", "Шоппинг",
-                    "Здоровье", "Услуги", "Зарплата", "Прочее"]
+        all_cats = ["Еда", "Транспорт", "Жилье", "Развлечения", "Шоппинг", "Здоровье", "Услуги", "Зарплата", "Прочее"]
     return category_picker_kb(all_cats)
 
 
@@ -99,10 +110,12 @@ async def _check_category_budget(user_id: int, category: str, session) -> str:
     """Check if category budget is exceeded after saving a transaction."""
     family_ids = await get_family_ids(user_id, session)
     result = await session.execute(
-        select(CategoryBudget).where(
+        select(CategoryBudget)
+        .where(
             CategoryBudget.user_id.in_(family_ids),
             CategoryBudget.category == category,
-        ).limit(1)
+        )
+        .limit(1)
     )
     budget = result.scalar_one_or_none()
     if not budget:
@@ -148,10 +161,7 @@ async def _check_limit(user: User, session) -> str:
     if pct <= 0:
         return f"\n\n🚫 Бюджет исчерпан! Лимит: {format_amount(user.monthly_limit, currency)}"
     elif pct <= 10:
-        return (
-            f"\n\n⚠️ Бюджет почти исчерпан! "
-            f"Осталось: {format_amount(remaining, currency)} ({pct:.0f}%)"
-        )
+        return f"\n\n⚠️ Бюджет почти исчерпан! Осталось: {format_amount(remaining, currency)} ({pct:.0f}%)"
     return ""
 
 
@@ -205,11 +215,13 @@ def _batch_confirm_kb(count: int) -> InlineKeyboardMarkup:
     if row:
         edit_rows.append(row)
 
-    return InlineKeyboardMarkup(inline_keyboard=[
-        *edit_rows,
-        [InlineKeyboardButton(text="✅ Сохранить все", callback_data="txn_save_all")],
-        [InlineKeyboardButton(text="❌ Отменить", callback_data="txn_cancel")],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            *edit_rows,
+            [InlineKeyboardButton(text="✅ Сохранить все", callback_data="txn_save_all")],
+            [InlineKeyboardButton(text="❌ Отменить", callback_data="txn_cancel")],
+        ]
+    )
 
 
 async def _parse_and_show_confirm(
@@ -281,9 +293,7 @@ async def _parse_and_show_confirm(
 async def handle_voice_transaction(message: Message, bot: Bot, state: FSMContext):
     await _cancel_pending_confirm(bot, message.chat.id, state)
 
-    allowed, used, limit = await check_and_use_voice(
-        message.from_user.id, message.from_user.username
-    )
+    allowed, used, limit = await check_and_use_voice(message.from_user.id, message.from_user.username)
     if not allowed:
         await message.answer(voice_limit_message(used, limit))
         return
@@ -299,9 +309,7 @@ async def handle_voice_transaction(message: Message, bot: Bot, state: FSMContext
         return
 
     if not text:
-        await waiting_msg.edit_text(
-            "Не удалось распознать голосовое. Попробуй написать текстом."
-        )
+        await waiting_msg.edit_text("Не удалось распознать голосовое. Попробуй написать текстом.")
         return
 
     suffix = "" if limit == 0 else f"\n📊 Голосовые: {used}/{limit}"
@@ -312,9 +320,7 @@ async def handle_voice_transaction(message: Message, bot: Bot, state: FSMContext
 async def _handle_receipt_photo(message: Message, bot: Bot, state: FSMContext, file_id: str):
     await _cancel_pending_confirm(bot, message.chat.id, state)
 
-    allowed, used, limit = await check_and_use_ai(
-        message.from_user.id, message.from_user.username
-    )
+    allowed, used, limit = await check_and_use_ai(message.from_user.id, message.from_user.username)
     if not allowed:
         await message.answer(ai_limit_message(used, limit))
         return
@@ -333,9 +339,7 @@ async def _handle_receipt_photo(message: Message, bot: Bot, state: FSMContext, f
     user_cats = await get_user_categories(message.from_user.id)
     parsed = await parse_receipt(image_bytes, user_cats)
 
-    await _parse_and_show_confirm(
-        "", message.from_user.id, waiting_msg, state, parsed_override=parsed
-    )
+    await _parse_and_show_confirm("", message.from_user.id, waiting_msg, state, parsed_override=parsed)
 
 
 @router.message(F.photo)
@@ -356,9 +360,7 @@ async def handle_document_receipt(message: Message, bot: Bot, state: FSMContext)
 async def handle_transaction(message: Message, bot: Bot, state: FSMContext):
     await _cancel_pending_confirm(bot, message.chat.id, state)
 
-    allowed, used, limit = await check_and_use_ai(
-        message.from_user.id, message.from_user.username
-    )
+    allowed, used, limit = await check_and_use_ai(message.from_user.id, message.from_user.username)
     if not allowed:
         await message.answer(ai_limit_message(used, limit))
         return
@@ -400,9 +402,7 @@ async def txn_save(callback: CallbackQuery, state: FSMContext):
         limit_warning = await _check_limit(user, session)
         cat_budget_warning = ""
         if parsed["type"] == "expense":
-            cat_budget_warning = await _check_category_budget(
-                callback.from_user.id, parsed["category"], session
-            )
+            cat_budget_warning = await _check_category_budget(callback.from_user.id, parsed["category"], session)
         await session.commit()
 
     await state.clear()
@@ -412,9 +412,7 @@ async def txn_save(callback: CallbackQuery, state: FSMContext):
     desc = parsed.get("description", "")
 
     text = (
-        f"✅ Записано!\n"
-        f"{type_emoji} {type_label}: {parsed['category']} — "
-        f"{format_amount(parsed['amount'], currency)}"
+        f"✅ Записано!\n{type_emoji} {type_label}: {parsed['category']} — {format_amount(parsed['amount'], currency)}"
     )
     if desc:
         text += f"\n📝 {desc}"
@@ -466,7 +464,7 @@ async def txn_save_all(callback: CallbackQuery, state: FSMContext):
     lines = [f"✅ Записано {len(parsed_list)} транзакций!\n"]
     for p in parsed_list:
         emoji = "📉" if p["type"] == "expense" else "📈"
-        desc = f' ({p["description"]})' if p.get("description") else ""
+        desc = f" ({p['description']})" if p.get("description") else ""
         lines.append(f"{emoji} {p['category']} — {format_amount(p['amount'], currency)}{desc}")
     lines.append(f"\n💰 Расходы за сегодня: {format_amount(today_total, currency)}")
     lines.append(limit_warning)
@@ -593,7 +591,7 @@ async def txn_change_cat(callback: CallbackQuery, state: FSMContext):
 
 @router.callback_query(TransactionConfirm.picking_category, F.data.startswith("txn_setcat_"))
 async def txn_set_category(callback: CallbackQuery, state: FSMContext):
-    cat = callback.data[len("txn_setcat_"):]
+    cat = callback.data[len("txn_setcat_") :]
     data = await state.get_data()
     parsed = data["parsed"]
     parsed["category"] = cat
@@ -624,9 +622,13 @@ async def txn_edit_amount_prompt(callback: CallbackQuery, state: FSMContext):
     await state.set_state(TransactionConfirm.editing_amount)
     await callback.message.edit_text(
         "💰 Введи новую сумму:",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="◀️ Назад", callback_data="txn_back_to_confirm"),
-        ]]),
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(text="◀️ Назад", callback_data="txn_back_to_confirm"),
+                ]
+            ]
+        ),
     )
     await callback.answer()
 
@@ -669,9 +671,13 @@ async def txn_edit_desc_prompt(callback: CallbackQuery, state: FSMContext):
     await state.set_state(TransactionConfirm.editing_description)
     await callback.message.edit_text(
         "📝 Введи описание (или «-» чтобы убрать):",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="◀️ Назад", callback_data="txn_back_to_confirm"),
-        ]]),
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(text="◀️ Назад", callback_data="txn_back_to_confirm"),
+                ]
+            ]
+        ),
     )
     await callback.answer()
 
@@ -715,7 +721,7 @@ async def txn_change_currency_prompt(callback: CallbackQuery, state: FSMContext)
 
 @router.callback_query(TransactionConfirm.picking_currency, F.data.startswith("txn_setcur_"))
 async def txn_set_currency(callback: CallbackQuery, state: FSMContext):
-    currency = callback.data[len("txn_setcur_"):]
+    currency = callback.data[len("txn_setcur_") :]
     data = await state.get_data()
     await state.update_data(currency=currency, edit_expanded=True)
     data["edit_expanded"] = True
@@ -802,22 +808,24 @@ async def txn_edit_date_prompt(callback: CallbackQuery, state: FSMContext):
 
 @router.callback_query(TransactionConfirm.editing_date, F.data.startswith("txn_setdate_"))
 async def txn_set_date_quick(callback: CallbackQuery, state: FSMContext):
-    suffix = callback.data[len("txn_setdate_"):]
+    suffix = callback.data[len("txn_setdate_") :]
 
     if suffix == "manual":
         await callback.message.edit_text(
             "📅 Введи дату в формате ДД.ММ или ДД.ММ.ГГГГ\nНапример: 15.02 или 15.02.2025",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text="◀️ Назад", callback_data="txn_back_date_to_picker"),
-            ]]),
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [
+                        InlineKeyboardButton(text="◀️ Назад", callback_data="txn_back_date_to_picker"),
+                    ]
+                ]
+            ),
         )
         await callback.answer()
         return
 
     days_ago = int(suffix)
-    date = (datetime.now() - timedelta(days=days_ago)).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
+    date = (datetime.now() - timedelta(days=days_ago)).replace(hour=0, minute=0, second=0, microsecond=0)
     data = await state.get_data()
     parsed = data["parsed"]
     # Store None for "today" to keep the default behavior
@@ -837,8 +845,7 @@ async def txn_edit_date_input(message: Message, bot: Bot, state: FSMContext):
     date = _parse_date_input(message.text)
     if not date:
         await message.answer(
-            "⚠️ Не могу распознать дату. Введи в формате ДД.ММ или ДД.ММ.ГГГГ\n"
-            "Например: 15.02 или 15.02.2025"
+            "⚠️ Не могу распознать дату. Введи в формате ДД.ММ или ДД.ММ.ГГГГ\nНапример: 15.02 или 15.02.2025"
         )
         return
 

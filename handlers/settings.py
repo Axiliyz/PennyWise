@@ -1,16 +1,21 @@
-from aiogram import Router, F
+from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import Message, CallbackQuery
-from sqlalchemy import select, desc
+from aiogram.types import CallbackQuery, Message
+from sqlalchemy import desc, select
 
 from db.engine import async_session
-from db.models import User, Transaction, SummarySettings, ReminderSettings, FamilyMember
+from db.models import FamilyMember, ReminderSettings, SummarySettings, Transaction, User
 from keyboards.main import (
-    settings_kb, currency_kb,
-    summary_settings_kb, summary_period_kb, summary_day_kb, summary_hour_kb,
+    currency_kb,
     delete_last_preview_kb,
-    reminder_settings_kb, reminder_hour_kb,
+    reminder_hour_kb,
+    reminder_settings_kb,
+    settings_kb,
+    summary_day_kb,
+    summary_hour_kb,
+    summary_period_kb,
+    summary_settings_kb,
 )
 from services.limits import check_premium_feature, premium_only_message
 from utils.helpers import format_amount
@@ -25,11 +30,7 @@ class LimitState(StatesGroup):
 def _settings_text(currency: str, user) -> str:
     has_limit = bool(user and user.monthly_limit)
     limit_str = format_amount(user.monthly_limit, currency) if has_limit else "не задан"
-    return (
-        "⚙️ <b>Настройки</b>\n\n"
-        f"💱 Валюта: {currency}\n"
-        f"💰 Лимит: {limit_str}/мес"
-    )
+    return f"⚙️ <b>Настройки</b>\n\n💱 Валюта: {currency}\n💰 Лимит: {limit_str}/мес"
 
 
 @router.message(F.text == "⚙️ Настройки")
@@ -38,12 +39,12 @@ async def settings_menu(message: Message):
         user = await session.get(User, message.from_user.id)
         currency = user.currency if user else "RUB"
         has_limit = bool(user and user.monthly_limit)
-        fm = await session.execute(
-            select(FamilyMember).where(FamilyMember.user_id == message.from_user.id)
-        )
+        fm = await session.execute(select(FamilyMember).where(FamilyMember.user_id == message.from_user.id))
         in_family = fm.scalar_one_or_none() is not None
 
-    await message.answer(_settings_text(currency, user), reply_markup=settings_kb(currency, has_limit, in_family), parse_mode="HTML")
+    await message.answer(
+        _settings_text(currency, user), reply_markup=settings_kb(currency, has_limit, in_family), parse_mode="HTML"
+    )
 
 
 @router.callback_query(F.data == "set_currency")
@@ -63,9 +64,7 @@ async def currency_selected(callback: CallbackQuery):
             await session.commit()
         else:
             has_limit = False
-        fm = await session.execute(
-            select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id)
-        )
+        fm = await session.execute(select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id))
         in_family = fm.scalar_one_or_none() is not None
 
     await callback.message.edit_text(
@@ -138,9 +137,7 @@ async def sum_toggle(callback: CallbackQuery):
         s.enabled = not s.enabled
         await session.commit()
 
-    await callback.message.edit_reply_markup(
-        reply_markup=summary_settings_kb(s.enabled, s.period, s.day, s.hour)
-    )
+    await callback.message.edit_reply_markup(reply_markup=summary_settings_kb(s.enabled, s.period, s.day, s.hour))
     await callback.answer("Включено" if s.enabled else "Выключено")
 
 
@@ -159,9 +156,7 @@ async def sum_set_period(callback: CallbackQuery):
         s.day = 0  # сброс дня при смене периода
         await session.commit()
 
-    await callback.message.edit_reply_markup(
-        reply_markup=summary_settings_kb(s.enabled, s.period, s.day, s.hour)
-    )
+    await callback.message.edit_reply_markup(reply_markup=summary_settings_kb(s.enabled, s.period, s.day, s.hour))
     await callback.answer()
 
 
@@ -182,9 +177,7 @@ async def sum_set_day(callback: CallbackQuery):
         s.day = day
         await session.commit()
 
-    await callback.message.edit_reply_markup(
-        reply_markup=summary_settings_kb(s.enabled, s.period, s.day, s.hour)
-    )
+    await callback.message.edit_reply_markup(reply_markup=summary_settings_kb(s.enabled, s.period, s.day, s.hour))
     await callback.answer()
 
 
@@ -202,9 +195,7 @@ async def sum_set_hour(callback: CallbackQuery):
         s.hour = hour
         await session.commit()
 
-    await callback.message.edit_reply_markup(
-        reply_markup=summary_settings_kb(s.enabled, s.period, s.day, s.hour)
-    )
+    await callback.message.edit_reply_markup(reply_markup=summary_settings_kb(s.enabled, s.period, s.day, s.hour))
     await callback.answer()
 
 
@@ -224,8 +215,7 @@ async def reminder_settings_menu(callback: CallbackQuery):
         await session.commit()
 
     await callback.message.edit_text(
-        "🔔 Напоминания\n\n"
-        "Бот напомнит вечером, если вы сегодня не записали ни одной траты.",
+        "🔔 Напоминания\n\nБот напомнит вечером, если вы сегодня не записали ни одной траты.",
         reply_markup=reminder_settings_kb(r.enabled, r.hour),
     )
     await callback.answer()
@@ -238,9 +228,7 @@ async def rem_toggle(callback: CallbackQuery):
         r.enabled = not r.enabled
         await session.commit()
 
-    await callback.message.edit_reply_markup(
-        reply_markup=reminder_settings_kb(r.enabled, r.hour)
-    )
+    await callback.message.edit_reply_markup(reply_markup=reminder_settings_kb(r.enabled, r.hour))
     await callback.answer("Включено" if r.enabled else "Выключено")
 
 
@@ -258,9 +246,7 @@ async def rem_set_hour(callback: CallbackQuery):
         r.hour = hour
         await session.commit()
 
-    await callback.message.edit_reply_markup(
-        reply_markup=reminder_settings_kb(r.enabled, r.hour)
-    )
+    await callback.message.edit_reply_markup(reply_markup=reminder_settings_kb(r.enabled, r.hour))
     await callback.answer()
 
 
@@ -324,10 +310,10 @@ async def settings_back(callback: CallbackQuery):
         user = await session.get(User, callback.from_user.id)
         currency = user.currency if user else "RUB"
         has_limit = bool(user and user.monthly_limit)
-        fm = await session.execute(
-            select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id)
-        )
+        fm = await session.execute(select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id))
         in_family = fm.scalar_one_or_none() is not None
 
-    await callback.message.edit_text(_settings_text(currency, user), reply_markup=settings_kb(currency, has_limit, in_family), parse_mode="HTML")
+    await callback.message.edit_text(
+        _settings_text(currency, user), reply_markup=settings_kb(currency, has_limit, in_family), parse_mode="HTML"
+    )
     await callback.answer()

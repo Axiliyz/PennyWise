@@ -1,16 +1,16 @@
 from datetime import datetime, timedelta
 
-from aiogram import Router, F
+from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
-from sqlalchemy import select, func
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from sqlalchemy import func, select
 
 from db.engine import async_session
-from db.models import User, Transaction
-from keyboards.main import edit_txn_field_kb, edit_cat_kb, history_detail_kb, del_confirm_kb, history_number_buttons
-from services.limits import is_premium, FREE_HISTORY_MONTHS
-from utils.helpers import format_amount, get_user_categories, get_family_ids, family_txn_filter
+from db.models import Transaction, User
+from keyboards.main import del_confirm_kb, edit_cat_kb, edit_txn_field_kb, history_detail_kb, history_number_buttons
+from services.limits import FREE_HISTORY_MONTHS, is_premium
+from utils.helpers import family_txn_filter, format_amount, get_family_ids, get_user_categories
 
 router = Router()
 
@@ -19,8 +19,8 @@ PAGE_SIZE = 10
 # Filter encoding: 2-char string "{type}{period}"
 #   type:   a=all  e=expense  i=income
 #   period: a=all  m=month    w=week
-_TYPE_LABELS   = {"a": "Все",       "e": "Расходы",    "i": "Доходы"}
-_PERIOD_LABELS = {"a": "Всё время", "m": "Месяц",      "w": "Неделя"}
+_TYPE_LABELS = {"a": "Все", "e": "Расходы", "i": "Доходы"}
+_PERIOD_LABELS = {"a": "Всё время", "m": "Месяц", "w": "Неделя"}
 _ON, _OFF = "●", "○"
 
 
@@ -123,8 +123,8 @@ async def render_history(user_id: int, page: int, flt: str = "aa") -> tuple[str,
                 return "У тебя пока нет записей.", None, False
             if flt == "aa" and in_family:
                 return "У тебя пока нет записей.", _filter_only_kb(flt, in_family, fm), False
-            type_l   = {"a": "",         "e": "расходов", "i": "доходов"}[tc]
-            period_l = {"a": "",         "m": "за этот месяц", "w": "за эту неделю"}[pc]
+            type_l = {"a": "", "e": "расходов", "i": "доходов"}[tc]
+            period_l = {"a": "", "m": "за этот месяц", "w": "за эту неделю"}[pc]
             desc = " ".join(p for p in [type_l, period_l] if p) or "по фильтру"
             return f"Записей {desc} нет.", _filter_only_kb(flt, in_family, fm), False
 
@@ -254,12 +254,7 @@ async def history_detail(callback: CallbackQuery):
     date = txn.created_at.strftime("%d %b %H:%M")
     desc = f"\n📝 {txn.description}" if txn.description else ""
 
-    text = (
-        f"{emoji} · {date}\n\n"
-        f"🏷 {txn.category}\n"
-        f"💰 {format_amount(txn.amount, currency)}"
-        f"{desc}"
-    )
+    text = f"{emoji} · {date}\n\n🏷 {txn.category}\n💰 {format_amount(txn.amount, currency)}{desc}"
 
     own = txn.user_id == callback.from_user.id
     await callback.message.edit_text(
@@ -270,9 +265,11 @@ async def history_detail(callback: CallbackQuery):
 
 
 def _back_only_kb(page: int, flt: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="◀️ К списку", callback_data=f"hp_{page}_{flt}")],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="◀️ К списку", callback_data=f"hp_{page}_{flt}")],
+        ]
+    )
 
 
 @router.callback_query(F.data.startswith("del_confirm_"))
@@ -296,10 +293,7 @@ async def del_confirm_show(callback: CallbackQuery):
         currency = user.currency if user else "RUB"
 
     emoji = "📉" if txn.type == "expense" else "📈"
-    text = (
-        f"Удалить эту запись?\n\n"
-        f"{emoji} {txn.category} — {format_amount(txn.amount, currency)}"
-    )
+    text = f"Удалить эту запись?\n\n{emoji} {txn.category} — {format_amount(txn.amount, currency)}"
     await callback.message.edit_text(text, reply_markup=del_confirm_kb(txn_id, page, flt))
     await callback.answer()
 
@@ -367,6 +361,7 @@ async def edit_back_to_history(callback: CallbackQuery, state: FSMContext):
 
 # --- Edit amount ---
 
+
 @router.callback_query(EditTxnState.choosing_field, F.data == "edit_f_amount")
 async def edit_amount_start(callback: CallbackQuery, state: FSMContext):
     await state.set_state(EditTxnState.editing_amount)
@@ -402,6 +397,7 @@ async def edit_amount_done(message: Message, state: FSMContext):
 
 # --- Edit description ---
 
+
 @router.callback_query(EditTxnState.choosing_field, F.data == "edit_f_desc")
 async def edit_desc_start(callback: CallbackQuery, state: FSMContext):
     await state.set_state(EditTxnState.editing_description)
@@ -432,6 +428,7 @@ async def edit_desc_done(message: Message, state: FSMContext):
 
 
 # --- Edit category ---
+
 
 @router.callback_query(EditTxnState.choosing_field, F.data == "edit_f_cat")
 async def edit_cat_start(callback: CallbackQuery, state: FSMContext):
@@ -490,6 +487,7 @@ async def edit_cat_done(callback: CallbackQuery, state: FSMContext):
 
 # --- Stray messages in edit states ---
 
+
 @router.message(EditTxnState.choosing_field, F.text, ~F.text.startswith("/"))
 async def edit_choosing_stray(message: Message):
     await message.answer("Нажми кнопку выше, чтобы выбрать поле для редактирования.")
@@ -502,7 +500,7 @@ async def edit_category_stray(message: Message):
 
 @router.callback_query(F.data.startswith("fm_toggle_hist_"))
 async def fm_toggle_hist(callback: CallbackQuery):
-    flt = callback.data[len("fm_toggle_hist_"):]
+    flt = callback.data[len("fm_toggle_hist_") :]
     if len(flt) != 2:
         flt = "aa"
 

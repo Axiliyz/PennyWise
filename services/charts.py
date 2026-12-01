@@ -1,11 +1,10 @@
 import io
-from datetime import datetime
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
-
 
 CATEGORY_COLORS = {
     "Еда": "#FF6B6B",
@@ -60,7 +59,8 @@ def generate_pie_chart(
 
     ax.set_title(
         f"{title_prefix} за {period_label}\nВсего: {_format_short(total)}",
-        fontsize=14, fontweight="bold",
+        fontsize=14,
+        fontweight="bold",
     )
 
     buf = io.BytesIO()
@@ -93,10 +93,8 @@ def generate_comparison_chart(
 
     y = list(range(len(all_cats)))
     bar_h = 0.35
-    bars_prev = ax.barh([i + bar_h / 2 for i in y], prev_vals, bar_h,
-                        color="#B0B0B0", alpha=0.7, label=previous_label)
-    bars_cur = ax.barh([i - bar_h / 2 for i in y], cur_vals, bar_h,
-                       color="#4ECDC4", alpha=0.85, label=current_label)
+    bars_prev = ax.barh([i + bar_h / 2 for i in y], prev_vals, bar_h, color="#B0B0B0", alpha=0.7, label=previous_label)
+    bars_cur = ax.barh([i - bar_h / 2 for i in y], cur_vals, bar_h, color="#4ECDC4", alpha=0.85, label=current_label)
 
     ax.set_yticks(y)
     ax.set_yticklabels(all_cats, fontsize=11)
@@ -111,13 +109,13 @@ def generate_comparison_chart(
     for bar in bars_cur:
         w = bar.get_width()
         if w > 0:
-            ax.text(w, bar.get_y() + bar.get_height() / 2,
-                    f" {_format_short(w)}", va="center", fontsize=9)
+            ax.text(w, bar.get_y() + bar.get_height() / 2, f" {_format_short(w)}", va="center", fontsize=9)
     for bar in bars_prev:
         w = bar.get_width()
         if w > 0:
-            ax.text(w, bar.get_y() + bar.get_height() / 2,
-                    f" {_format_short(w)}", va="center", fontsize=9, color="#666")
+            ax.text(
+                w, bar.get_y() + bar.get_height() / 2, f" {_format_short(w)}", va="center", fontsize=9, color="#666"
+            )
 
     fig.tight_layout()
     buf = io.BytesIO()
@@ -128,7 +126,7 @@ def generate_comparison_chart(
 
 
 def generate_trend_chart(
-    days: list[str],        # sorted YYYY-MM-DD strings, 30 entries
+    days: list[str],  # sorted YYYY-MM-DD strings, 30 entries
     expenses: list[float],
     incomes: list[float],
     currency: str = "RUB",

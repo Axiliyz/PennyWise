@@ -1,8 +1,8 @@
 from aiogram.types import (
-    ReplyKeyboardMarkup,
-    KeyboardButton,
-    InlineKeyboardMarkup,
     InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
 )
 
 
@@ -17,24 +17,26 @@ def main_menu_kb() -> ReplyKeyboardMarkup:
 
 
 def extra_menu_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="📥 Скачать Excel", callback_data="menu_export"),
-            InlineKeyboardButton(text="📤 Импорт выписки", callback_data="menu_import"),
-        ],
-        [
-            InlineKeyboardButton(text="🔄 Регулярные", callback_data="menu_recurring"),
-            InlineKeyboardButton(text="💰 Бюджеты", callback_data="menu_budgets"),
-        ],
-        [
-            InlineKeyboardButton(text="⚙️ Настройки", callback_data="menu_settings"),
-            InlineKeyboardButton(text="❓ Справка", callback_data="menu_help"),
-        ],
-        [
-            InlineKeyboardButton(text="💎 Premium", callback_data="menu_premium"),
-            InlineKeyboardButton(text="🆘 Поддержка", url="https://t.me/programmer0555"),
-        ],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="📥 Скачать Excel", callback_data="menu_export"),
+                InlineKeyboardButton(text="📤 Импорт выписки", callback_data="menu_import"),
+            ],
+            [
+                InlineKeyboardButton(text="🔄 Регулярные", callback_data="menu_recurring"),
+                InlineKeyboardButton(text="💰 Бюджеты", callback_data="menu_budgets"),
+            ],
+            [
+                InlineKeyboardButton(text="⚙️ Настройки", callback_data="menu_settings"),
+                InlineKeyboardButton(text="❓ Справка", callback_data="menu_help"),
+            ],
+            [
+                InlineKeyboardButton(text="💎 Premium", callback_data="menu_premium"),
+                InlineKeyboardButton(text="🆘 Поддержка", url="https://t.me/programmer0555"),
+            ],
+        ]
+    )
 
 
 def stats_period_kb(in_family: bool = False, family_mode: bool = True) -> InlineKeyboardMarkup:
@@ -101,47 +103,67 @@ def summary_settings_kb(enabled: bool, period: str, day: int, hour: int) -> Inli
         day_label = "не задан"
     else:
         day_label = f"{day}-го числа"
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=toggle, callback_data="sum_toggle")],
-        [InlineKeyboardButton(text=f"🔁 Период: {period_label}", callback_data="sum_period")],
-        [InlineKeyboardButton(text=f"📅 День: {day_label}", callback_data="sum_day")],
-        [InlineKeyboardButton(text=f"⏰ Время: {hour}:00", callback_data="sum_hour")],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=toggle, callback_data="sum_toggle")],
+            [InlineKeyboardButton(text=f"🔁 Период: {period_label}", callback_data="sum_period")],
+            [InlineKeyboardButton(text=f"📅 День: {day_label}", callback_data="sum_day")],
+            [InlineKeyboardButton(text=f"⏰ Время: {hour}:00", callback_data="sum_hour")],
+        ]
+    )
 
 
 def summary_period_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="📆 Еженедельно", callback_data="sum_set_period_weekly"),
-        InlineKeyboardButton(text="📅 Ежемесячно", callback_data="sum_set_period_monthly"),
-    ]])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="📆 Еженедельно", callback_data="sum_set_period_weekly"),
+                InlineKeyboardButton(text="📅 Ежемесячно", callback_data="sum_set_period_monthly"),
+            ]
+        ]
+    )
 
 
 def summary_day_kb(period: str) -> InlineKeyboardMarkup:
     if period == "weekly":
-        return InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text=DAYS_RU[i], callback_data=f"sum_set_day_{i}") for i in range(7)
-        ]])
+        return InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text=DAYS_RU[i], callback_data=f"sum_set_day_{i}") for i in range(7)]
+            ]
+        )
     rows = []
     for start in range(1, 29, 7):
-        rows.append([
-            InlineKeyboardButton(text=str(d), callback_data=f"sum_set_day_{d}")
-            for d in range(start, min(start + 7, 29))
-        ])
+        rows.append(
+            [
+                InlineKeyboardButton(text=str(d), callback_data=f"sum_set_day_{d}")
+                for d in range(start, min(start + 7, 29))
+            ]
+        )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def summary_hour_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=f"{h}:00", callback_data=f"sum_set_hour_{h}") for h in HOURS[:4]],
-        [InlineKeyboardButton(text=f"{h}:00", callback_data=f"sum_set_hour_{h}") for h in HOURS[4:]],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=f"{h}:00", callback_data=f"sum_set_hour_{h}") for h in HOURS[:4]],
+            [InlineKeyboardButton(text=f"{h}:00", callback_data=f"sum_set_hour_{h}") for h in HOURS[4:]],
+        ]
+    )
 
 
 _CURRENCIES = [
-    ("RUB", "🇷🇺 ₽"), ("USD", "🇺🇸 $"), ("EUR", "🇪🇺 €"),
-    ("GBP", "🇬🇧 £"), ("CNY", "🇨🇳 ¥"), ("TRY", "🇹🇷 ₺"),
-    ("UAH", "🇺🇦 ₴"), ("KZT", "🇰🇿 ₸"), ("BYN", "🇧🇾 Br"),
-    ("GEL", "🇬🇪 ₾"), ("AED", "🇦🇪 د.إ"), ("UZS", "🇺🇿 сўм"),
+    ("RUB", "🇷🇺 ₽"),
+    ("USD", "🇺🇸 $"),
+    ("EUR", "🇪🇺 €"),
+    ("GBP", "🇬🇧 £"),
+    ("CNY", "🇨🇳 ¥"),
+    ("TRY", "🇹🇷 ₺"),
+    ("UAH", "🇺🇦 ₴"),
+    ("KZT", "🇰🇿 ₸"),
+    ("BYN", "🇧🇾 Br"),
+    ("GEL", "🇬🇪 ₾"),
+    ("AED", "🇦🇪 د.إ"),
+    ("UZS", "🇺🇿 сўм"),
 ]
 
 
@@ -165,18 +187,20 @@ def currency_kb() -> InlineKeyboardMarkup:
 
 def confirm_date_kb() -> InlineKeyboardMarkup:
     """Quick date picker used during transaction confirmation."""
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="Сегодня", callback_data="txn_setdate_0"),
-            InlineKeyboardButton(text="Вчера", callback_data="txn_setdate_1"),
-        ],
-        [
-            InlineKeyboardButton(text="2 дня назад", callback_data="txn_setdate_2"),
-            InlineKeyboardButton(text="3 дня назад", callback_data="txn_setdate_3"),
-        ],
-        [InlineKeyboardButton(text="✏️ Ввести дату", callback_data="txn_setdate_manual")],
-        [InlineKeyboardButton(text="◀️ Назад", callback_data="txn_back_to_confirm")],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="Сегодня", callback_data="txn_setdate_0"),
+                InlineKeyboardButton(text="Вчера", callback_data="txn_setdate_1"),
+            ],
+            [
+                InlineKeyboardButton(text="2 дня назад", callback_data="txn_setdate_2"),
+                InlineKeyboardButton(text="3 дня назад", callback_data="txn_setdate_3"),
+            ],
+            [InlineKeyboardButton(text="✏️ Ввести дату", callback_data="txn_setdate_manual")],
+            [InlineKeyboardButton(text="◀️ Назад", callback_data="txn_back_to_confirm")],
+        ]
+    )
 
 
 def confirm_currency_kb() -> InlineKeyboardMarkup:
@@ -206,18 +230,24 @@ def confirm_transaction_kb(
         rows.append([InlineKeyboardButton(text="✏️ Изменить", callback_data="txn_expand_edit")])
     else:
         toggle_label = "🔄 → Расход" if txn_type == "income" else "🔄 → Доход"
-        rows.append([
-            InlineKeyboardButton(text="🏷 Категория", callback_data="txn_change_cat"),
-            InlineKeyboardButton(text=toggle_label, callback_data="txn_toggle_type"),
-        ])
-        rows.append([
-            InlineKeyboardButton(text="💰 Сумма", callback_data="txn_edit_amount"),
-            InlineKeyboardButton(text="📝 Описание", callback_data="txn_edit_desc"),
-        ])
-        rows.append([
-            InlineKeyboardButton(text="📅 Дата", callback_data="txn_edit_date"),
-            InlineKeyboardButton(text="💱 Валюта", callback_data="txn_change_currency"),
-        ])
+        rows.append(
+            [
+                InlineKeyboardButton(text="🏷 Категория", callback_data="txn_change_cat"),
+                InlineKeyboardButton(text=toggle_label, callback_data="txn_toggle_type"),
+            ]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(text="💰 Сумма", callback_data="txn_edit_amount"),
+                InlineKeyboardButton(text="📝 Описание", callback_data="txn_edit_desc"),
+            ]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(text="📅 Дата", callback_data="txn_edit_date"),
+                InlineKeyboardButton(text="💱 Валюта", callback_data="txn_change_currency"),
+            ]
+        )
         if in_family:
             label = "👨‍👩‍👧 В группу ✓" if is_family_txn else "👤 Личный ✓"
             rows.append([InlineKeyboardButton(text=label, callback_data="txn_toggle_family")])
@@ -240,43 +270,59 @@ def category_picker_kb(all_cats: list) -> InlineKeyboardMarkup:
 
 
 def undo_kb(txn_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="↩️ Отменить запись", callback_data=f"txn_undo_{txn_id}"),
-    ]])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="↩️ Отменить запись", callback_data=f"txn_undo_{txn_id}"),
+            ]
+        ]
+    )
 
 
 def delete_last_preview_kb(txn_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="🗑 Да, удалить", callback_data=f"del_last_yes_{txn_id}"),
-        InlineKeyboardButton(text="Нет", callback_data="settings_back"),
-    ]])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🗑 Да, удалить", callback_data=f"del_last_yes_{txn_id}"),
+                InlineKeyboardButton(text="Нет", callback_data="settings_back"),
+            ]
+        ]
+    )
 
 
 def rec_delete_confirm_kb(payment_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="🗑 Да, удалить", callback_data=f"rec_del_yes_{payment_id}"),
-        InlineKeyboardButton(text="Нет", callback_data="rec_del_cancel"),
-    ]])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🗑 Да, удалить", callback_data=f"rec_del_yes_{payment_id}"),
+                InlineKeyboardButton(text="Нет", callback_data="rec_del_cancel"),
+            ]
+        ]
+    )
 
 
 def rec_info_kb(payment_id: int, is_active: bool) -> InlineKeyboardMarkup:
     toggle_text = "⏸ Приостановить" if is_active else "▶️ Возобновить"
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=toggle_text, callback_data=f"rec_toggle_{payment_id}")],
-        [InlineKeyboardButton(text="🗑 Удалить", callback_data=f"rec_del_{payment_id}")],
-        [InlineKeyboardButton(text="◀️ К списку", callback_data="rec_list_back")],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=toggle_text, callback_data=f"rec_toggle_{payment_id}")],
+            [InlineKeyboardButton(text="🗑 Удалить", callback_data=f"rec_del_{payment_id}")],
+            [InlineKeyboardButton(text="◀️ К списку", callback_data="rec_list_back")],
+        ]
+    )
 
 
 def edit_txn_field_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="💰 Сумма", callback_data="edit_f_amount"),
-            InlineKeyboardButton(text="🏷 Категория", callback_data="edit_f_cat"),
-        ],
-        [InlineKeyboardButton(text="📝 Описание", callback_data="edit_f_desc")],
-        [InlineKeyboardButton(text="◀️ Назад", callback_data="edit_f_back")],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="💰 Сумма", callback_data="edit_f_amount"),
+                InlineKeyboardButton(text="🏷 Категория", callback_data="edit_f_cat"),
+            ],
+            [InlineKeyboardButton(text="📝 Описание", callback_data="edit_f_desc")],
+            [InlineKeyboardButton(text="◀️ Назад", callback_data="edit_f_back")],
+        ]
+    )
 
 
 def import_confirm_kb(
@@ -316,10 +362,14 @@ def budget_list_kb(
             icon = "🟡"
         else:
             icon = "🟢"
-        rows.append([InlineKeyboardButton(
-            text=f"{icon} {b['category']}: {int(b['spent'])}/{int(b['limit'])}",
-            callback_data=f"bdg_view_{b['category'][:20]}",
-        )])
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"{icon} {b['category']}: {int(b['spent'])}/{int(b['limit'])}",
+                    callback_data=f"bdg_view_{b['category'][:20]}",
+                )
+            ]
+        )
     if expense_cats:
         rows.append([InlineKeyboardButton(text="➕ Добавить бюджет", callback_data="bdg_add")])
     if in_family:
@@ -345,11 +395,13 @@ def budget_cat_picker_kb(cats: list[str]) -> InlineKeyboardMarkup:
 
 def budget_detail_kb(category: str) -> InlineKeyboardMarkup:
     """Detail view for a single category budget."""
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="✏️ Изменить лимит", callback_data=f"bdg_edit_{category[:20]}")],
-        [InlineKeyboardButton(text="🗑 Удалить бюджет", callback_data=f"bdg_del_{category[:20]}")],
-        [InlineKeyboardButton(text="◀️ К списку", callback_data="bdg_back")],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="✏️ Изменить лимит", callback_data=f"bdg_edit_{category[:20]}")],
+            [InlineKeyboardButton(text="🗑 Удалить бюджет", callback_data=f"bdg_del_{category[:20]}")],
+            [InlineKeyboardButton(text="◀️ К списку", callback_data="bdg_back")],
+        ]
+    )
 
 
 def edit_cat_kb(cats: list) -> InlineKeyboardMarkup:
@@ -377,26 +429,36 @@ def templates_kb(templates: list[dict], currency: str) -> InlineKeyboardMarkup:
         emoji = "📉" if t["type"] == "expense" else "📈"
         label = t.get("description") or t["category"]
         text = f"{emoji} {label} · {format_amount(t['amount'], currency)}"
-        rows.append([
-            InlineKeyboardButton(text=text, callback_data=f"tpl_use_{t['id']}"),
-            InlineKeyboardButton(text="❌", callback_data=f"tpl_del_{t['id']}"),
-        ])
+        rows.append(
+            [
+                InlineKeyboardButton(text=text, callback_data=f"tpl_use_{t['id']}"),
+                InlineKeyboardButton(text="❌", callback_data=f"tpl_del_{t['id']}"),
+            ]
+        )
     rows.append([InlineKeyboardButton(text="➕ Добавить шаблон", callback_data="tpl_add")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def tpl_confirm_save_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="✅ Сохранить шаблон", callback_data="tpl_save_yes"),
-        InlineKeyboardButton(text="❌ Отмена", callback_data="tpl_save_no"),
-    ]])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="✅ Сохранить шаблон", callback_data="tpl_save_yes"),
+                InlineKeyboardButton(text="❌ Отмена", callback_data="tpl_save_no"),
+            ]
+        ]
+    )
 
 
 def tpl_delete_confirm_kb(tpl_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="🗑 Да, удалить", callback_data=f"tpl_del_yes_{tpl_id}"),
-        InlineKeyboardButton(text="Нет", callback_data="tpl_back"),
-    ]])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🗑 Да, удалить", callback_data=f"tpl_del_yes_{tpl_id}"),
+                InlineKeyboardButton(text="Нет", callback_data="tpl_back"),
+            ]
+        ]
+    )
 
 
 REMINDER_HOURS = [18, 19, 20, 21, 22]
@@ -404,26 +466,31 @@ REMINDER_HOURS = [18, 19, 20, 21, 22]
 
 def reminder_settings_kb(enabled: bool, hour: int) -> InlineKeyboardMarkup:
     toggle = "✅ Включены" if enabled else "⏸ Выключены"
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=toggle, callback_data="rem_toggle")],
-        [InlineKeyboardButton(text=f"⏰ Время: {hour}:00", callback_data="rem_hour")],
-        [InlineKeyboardButton(text="◀️ Назад", callback_data="settings_back")],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=toggle, callback_data="rem_toggle")],
+            [InlineKeyboardButton(text=f"⏰ Время: {hour}:00", callback_data="rem_hour")],
+            [InlineKeyboardButton(text="◀️ Назад", callback_data="settings_back")],
+        ]
+    )
 
 
 def reminder_hour_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text=f"{h}:00", callback_data=f"rem_set_hour_{h}")
-        for h in REMINDER_HOURS
-    ]])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=f"{h}:00", callback_data=f"rem_set_hour_{h}") for h in REMINDER_HOURS]
+        ]
+    )
 
 
 def family_main_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="➕ Создать группу", callback_data="family_create")],
-        [InlineKeyboardButton(text="🔗 Присоединиться по коду", callback_data="family_join")],
-        [InlineKeyboardButton(text="◀️ Назад", callback_data="settings_back")],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="➕ Создать группу", callback_data="family_create")],
+            [InlineKeyboardButton(text="🔗 Присоединиться по коду", callback_data="family_join")],
+            [InlineKeyboardButton(text="◀️ Назад", callback_data="settings_back")],
+        ]
+    )
 
 
 def family_members_kb(members: list[dict], is_owner: bool, current_user_id: int) -> InlineKeyboardMarkup:
@@ -431,10 +498,14 @@ def family_members_kb(members: list[dict], is_owner: bool, current_user_id: int)
     if is_owner:
         for m in members:
             if m["user_id"] != current_user_id:
-                rows.append([InlineKeyboardButton(
-                    text=f"❌ Исключить @{m['name']}",
-                    callback_data=f"family_kick_{m['user_id']}",
-                )])
+                rows.append(
+                    [
+                        InlineKeyboardButton(
+                            text=f"❌ Исключить @{m['name']}",
+                            callback_data=f"family_kick_{m['user_id']}",
+                        )
+                    ]
+                )
         rows.append([InlineKeyboardButton(text="🔄 Обновить код", callback_data="family_new_code")])
     rows.append([InlineKeyboardButton(text="🚪 Покинуть группу", callback_data="family_leave")])
     rows.append([InlineKeyboardButton(text="◀️ Назад", callback_data="settings_back")])
@@ -460,19 +531,23 @@ def history_number_buttons(transactions: list, page: int, flt: str) -> list[list
 
 
 def history_detail_kb(txn_id: int, page: int, flt: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="✏️ Редактировать", callback_data=f"edit_txn_{txn_id}_{page}_{flt}"),
-            InlineKeyboardButton(text="🗑 Удалить", callback_data=f"del_confirm_{txn_id}_{page}_{flt}"),
-        ],
-        [InlineKeyboardButton(text="◀️ К списку", callback_data=f"hp_{page}_{flt}")],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="✏️ Редактировать", callback_data=f"edit_txn_{txn_id}_{page}_{flt}"),
+                InlineKeyboardButton(text="🗑 Удалить", callback_data=f"del_confirm_{txn_id}_{page}_{flt}"),
+            ],
+            [InlineKeyboardButton(text="◀️ К списку", callback_data=f"hp_{page}_{flt}")],
+        ]
+    )
 
 
 def del_confirm_kb(txn_id: int, page: int, flt: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="🗑 Да, удалить", callback_data=f"del_txn_{txn_id}_{page}_{flt}"),
-            InlineKeyboardButton(text="Нет", callback_data=f"hp_{page}_{flt}"),
-        ],
-    ])
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🗑 Да, удалить", callback_data=f"del_txn_{txn_id}_{page}_{flt}"),
+                InlineKeyboardButton(text="Нет", callback_data=f"hp_{page}_{flt}"),
+            ],
+        ]
+    )

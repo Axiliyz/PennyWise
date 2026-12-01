@@ -14,10 +14,11 @@ from services.csv_import import ImportedTransaction, _map_category, _parse_amoun
 def extract_pdf_text(file_bytes: bytes) -> str:
     """Extract all text from a PDF file using pdfplumber."""
     import io as _io
+
     try:
         pdf = pdfplumber.open(_io.BytesIO(file_bytes))
-    except Exception:
-        raise ValueError("Не удалось открыть PDF-файл. Убедитесь, что файл не повреждён.")
+    except Exception as e:
+        raise ValueError("Не удалось открыть PDF-файл. Убедитесь, что файл не повреждён.") from e
 
     try:
         if not pdf.pages:
@@ -38,20 +39,20 @@ def extract_pdf_text(file_bytes: bytes) -> str:
 # or with "+" for income: "+1 205,94"
 _SBER_ROW_RE = re.compile(
     r"(\d{2}\.\d{2}\.\d{4})\s+"  # date
-    r"(\d{2}:\d{2})\s+"          # time
-    r"(\d{4,6})\s+"              # auth code
-    r"(.+?)\s+"                  # category (non-greedy)
+    r"(\d{2}:\d{2})\s+"  # time
+    r"(\d{4,6})\s+"  # auth code
+    r"(.+?)\s+"  # category (non-greedy)
     r"([+\-]?\d[\d\s]*(?:,\d{1,2})?)\s+"  # amount (with possible spaces as thousand sep)
-    r"(\d[\d\s]*(?:,\d{1,2})?)"           # balance
+    r"(\d[\d\s]*(?:,\d{1,2})?)"  # balance
 )
 
 # Simpler pattern for lines where auth code is missing or format varies
 _SBER_ROW_SIMPLE_RE = re.compile(
-    r"(\d{2}\.\d{2}\.\d{4})\s+"   # date
-    r"(\d{2}:\d{2})\s+"           # time
-    r"(.+?)\s{2,}"                # category (separated by 2+ spaces)
+    r"(\d{2}\.\d{2}\.\d{4})\s+"  # date
+    r"(\d{2}:\d{2})\s+"  # time
+    r"(.+?)\s{2,}"  # category (separated by 2+ spaces)
     r"([+\-]?\d[\d\s]*(?:,\d{1,2})?)\s+"  # amount
-    r"(\d[\d\s]*(?:,\d{1,2})?)"           # balance
+    r"(\d[\d\s]*(?:,\d{1,2})?)"  # balance
 )
 
 
@@ -87,7 +88,6 @@ def _try_table_extraction(pdf: pdfplumber.PDF, user_cats: list[str]) -> list[Imp
                     continue
 
                 # Try to parse the row — Sber tables vary in column count
-                date_str = first_cell
                 # Find amount cell — look for numeric values from the right
                 amount_raw = None
                 category_raw = ""
@@ -135,13 +135,15 @@ def _try_table_extraction(pdf: pdfplumber.PDF, user_cats: list[str]) -> list[Imp
                 amount_val, txn_type = amount_raw
                 category = _map_category(category_raw, user_cats, txn_type)
 
-                transactions.append(ImportedTransaction(
-                    amount=amount_val,
-                    category=category,
-                    description=description[:256],
-                    type=txn_type,
-                    date=date,
-                ))
+                transactions.append(
+                    ImportedTransaction(
+                        amount=amount_val,
+                        category=category,
+                        description=description[:256],
+                        type=txn_type,
+                        date=date,
+                    )
+                )
 
     return transactions
 
@@ -192,20 +194,25 @@ def _try_text_extraction(pdf: pdfplumber.PDF, user_cats: list[str]) -> list[Impo
                 # Description lines don't start with a date and are not empty
                 if next_line and not re.match(r"\d{2}\.\d{2}\.\d{4}", next_line):
                     # Skip header-like lines
-                    if not any(kw in next_line.lower() for kw in ("дата операции", "категория", "сумма в валюте", "продолжение")):
+                    if not any(
+                        kw in next_line.lower()
+                        for kw in ("дата операции", "категория", "сумма в валюте", "продолжение")
+                    ):
                         description = next_line
                         i += 1  # skip description line
 
             category_raw = category_raw.strip()
             category = _map_category(category_raw, user_cats, txn_type)
 
-            transactions.append(ImportedTransaction(
-                amount=amount_val,
-                category=category,
-                description=description[:256],
-                type=txn_type,
-                date=date,
-            ))
+            transactions.append(
+                ImportedTransaction(
+                    amount=amount_val,
+                    category=category,
+                    description=description[:256],
+                    type=txn_type,
+                    date=date,
+                )
+            )
 
         i += 1
 
@@ -226,19 +233,27 @@ def parse_pdf(
     """
     try:
         import io
+
         pdf = pdfplumber.open(io.BytesIO(file_bytes))
-    except Exception:
-        raise ValueError("Не удалось открыть PDF-файл. Убедитесь, что файл не повреждён.")
+    except Exception as e:
+        raise ValueError("Не удалось открыть PDF-файл. Убедитесь, что файл не повреждён.") from e
 
     if not pdf.pages:
         raise ValueError("PDF-файл пуст.")
 
     # Check if it looks like a Sber statement
     first_page_text = (pdf.pages[0].extract_text() or "").lower()
-    is_sber = any(kw in first_page_text for kw in (
-        "сбербанк", "сбер", "расшифровка операций", "сбербанк онлайн",
-        "дата операции", "остаток средств",
-    ))
+    is_sber = any(
+        kw in first_page_text
+        for kw in (
+            "сбербанк",
+            "сбер",
+            "расшифровка операций",
+            "сбербанк онлайн",
+            "дата операции",
+            "остаток средств",
+        )
+    )
 
     bank_name = "Сбер (PDF)" if is_sber else "PDF выписка"
 
@@ -252,8 +267,7 @@ def parse_pdf(
 
     if not transactions:
         raise ValueError(
-            "Не удалось извлечь транзакции из PDF.\n"
-            "Убедитесь, что это выписка из банка, а не скан/фотография."
+            "Не удалось извлечь транзакции из PDF.\nУбедитесь, что это выписка из банка, а не скан/фотография."
         )
 
     return bank_name, transactions

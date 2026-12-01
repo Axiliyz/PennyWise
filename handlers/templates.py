@@ -1,15 +1,15 @@
-from aiogram import Router, F, Bot
+from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import Message, CallbackQuery
-from sqlalchemy import select, func
+from aiogram.types import CallbackQuery, Message
+from sqlalchemy import func, select
 
 from db.engine import async_session
-from db.models import User, Transaction, QuickTemplate
+from db.models import QuickTemplate, Transaction, User
 from keyboards.main import templates_kb, tpl_confirm_save_kb, tpl_delete_confirm_kb, undo_kb
 from services.ai_parser import parse_transaction
 from services.limits import check_templates_limit, templates_limit_message
-from utils.helpers import format_amount, get_user_categories, family_txn_filter
+from utils.helpers import family_txn_filter, format_amount, get_user_categories
 
 router = Router()
 
@@ -20,13 +20,10 @@ class TemplateStates(StatesGroup):
 
 async def _get_templates(user_id: int) -> list[dict]:
     async with async_session() as session:
-        result = await session.execute(
-            select(QuickTemplate).where(QuickTemplate.user_id == user_id)
-        )
+        result = await session.execute(select(QuickTemplate).where(QuickTemplate.user_id == user_id))
         templates = result.scalars().all()
     return [
-        {"id": t.id, "amount": t.amount, "category": t.category,
-         "description": t.description, "type": t.type}
+        {"id": t.id, "amount": t.amount, "category": t.category, "description": t.description, "type": t.type}
         for t in templates
     ]
 
@@ -62,6 +59,7 @@ async def show_templates_menu(message: Message, state: FSMContext):
 
 # Use template (instant save)
 
+
 @router.callback_query(F.data.startswith("tpl_use_"))
 async def use_template(callback: CallbackQuery):
     tpl_id = int(callback.data.split("_")[2])
@@ -87,9 +85,7 @@ async def use_template(callback: CallbackQuery):
         txn_id = txn.id
 
         # today's expense total (across family)
-        today_start = __import__("datetime").datetime.now().replace(
-            hour=0, minute=0, second=0, microsecond=0
-        )
+        today_start = __import__("datetime").datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
         txn_filter = await family_txn_filter(callback.from_user.id, session)
         q = await session.execute(
             select(func.coalesce(func.sum(Transaction.amount), 0)).where(
@@ -105,10 +101,7 @@ async def use_template(callback: CallbackQuery):
     type_label = "Расход" if tpl.type == "expense" else "Доход"
     desc = tpl.description or ""
 
-    text = (
-        f"⚡ Записано!\n"
-        f"{emoji} {type_label}: {tpl.category} — {format_amount(tpl.amount, currency)}"
-    )
+    text = f"⚡ Записано!\n{emoji} {type_label}: {tpl.category} — {format_amount(tpl.amount, currency)}"
     if desc:
         text += f"\n📝 {desc}"
     if tpl.type == "expense":
@@ -127,8 +120,7 @@ async def tpl_add_start(callback: CallbackQuery, state: FSMContext):
         return
     await state.set_state(TemplateStates.adding)
     await callback.message.edit_text(
-        "✏️ Напишите трату для шаблона так же, как обычную транзакцию.\n"
-        "Например: «Обед 500р» или «Метро 60»"
+        "✏️ Напишите трату для шаблона так же, как обычную транзакцию.\nНапример: «Обед 500р» или «Метро 60»"
     )
     await callback.answer()
 
@@ -139,9 +131,7 @@ async def tpl_add_parse(message: Message, state: FSMContext):
     parsed = await parse_transaction(message.text, user_cats)
 
     if not parsed:
-        await message.answer(
-            "Не удалось распознать. Попробуй иначе:\n«Обед 500р» или «Такси 300»"
-        )
+        await message.answer("Не удалось распознать. Попробуй иначе:\n«Обед 500р» или «Такси 300»")
         return
 
     async with async_session() as session:

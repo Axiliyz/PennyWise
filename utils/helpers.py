@@ -35,11 +35,10 @@ async def seed_default_categories(user_id: int, session) -> None:
 async def ensure_default_categories(user_id: int, session) -> None:
     """Add any missing default categories for an existing user."""
     from sqlalchemy import select
+
     from db.models import UserCategory
 
-    result = await session.execute(
-        select(UserCategory.name).where(UserCategory.user_id == user_id)
-    )
+    result = await session.execute(select(UserCategory.name).where(UserCategory.user_id == user_id))
     existing = {row[0] for row in result.all()}
 
     added = False
@@ -54,13 +53,12 @@ async def ensure_default_categories(user_id: int, session) -> None:
 
 async def get_user_categories(user_id: int) -> list[dict]:
     from sqlalchemy import select
+
     from db.engine import async_session
     from db.models import UserCategory
 
     async with async_session() as session:
-        result = await session.execute(
-            select(UserCategory).where(UserCategory.user_id == user_id)
-        )
+        result = await session.execute(select(UserCategory).where(UserCategory.user_id == user_id))
         cats = result.scalars().all()
     return [{"name": c.name, "type": c.type} for c in cats]
 
@@ -74,23 +72,21 @@ async def get_family_ids(user_id: int, session=None, *, family_mode: bool = True
         return [user_id]
 
     from sqlalchemy import select
+
     from db.models import FamilyMember
 
     async def _impl(s):
-        result = await s.execute(
-            select(FamilyMember.group_id).where(FamilyMember.user_id == user_id)
-        )
+        result = await s.execute(select(FamilyMember.group_id).where(FamilyMember.user_id == user_id))
         group_id = result.scalar_one_or_none()
         if not group_id:
             return [user_id]
-        result = await s.execute(
-            select(FamilyMember.user_id).where(FamilyMember.group_id == group_id)
-        )
+        result = await s.execute(select(FamilyMember.user_id).where(FamilyMember.group_id == group_id))
         return [row[0] for row in result.all()]
 
     if session:
         return await _impl(session)
     from db.engine import async_session
+
     async with async_session() as s:
         return await _impl(s)
 
@@ -103,6 +99,7 @@ async def family_txn_filter(user_id: int, session=None, *, family_mode: bool = T
     Family user, group mode: all family members' transactions with is_family=True.
     """
     from sqlalchemy import and_
+
     from db.models import Transaction
 
     # Always check real family membership
@@ -114,7 +111,7 @@ async def family_txn_filter(user_id: int, session=None, *, family_mode: bool = T
 
     if not family_mode:
         # Personal account: only own non-family transactions
-        return and_(Transaction.user_id == user_id, Transaction.is_family == False)
+        return and_(Transaction.user_id == user_id, Transaction.is_family.is_(False))
 
     # Group account: family transactions from all members
-    return and_(Transaction.user_id.in_(all_family_ids), Transaction.is_family == True)
+    return and_(Transaction.user_id.in_(all_family_ids), Transaction.is_family.is_(True))

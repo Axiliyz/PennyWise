@@ -1,14 +1,14 @@
 import re
 import secrets
 
-from aiogram import Router, F, Bot
+from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
-from sqlalchemy import select, func
+from sqlalchemy import select
 
 from db.engine import async_session
-from db.models import User, FamilyGroup, FamilyMember
+from db.models import FamilyGroup, FamilyMember, User
 from keyboards.main import family_main_kb, family_members_kb
 from services.limits import check_premium_feature, premium_only_message
 
@@ -23,9 +23,7 @@ class FamilyStates(StatesGroup):
 async def _get_family_info(user_id: int):
     """Return (group, members_with_names, is_owner) or (None, [], False)."""
     async with async_session() as session:
-        result = await session.execute(
-            select(FamilyMember).where(FamilyMember.user_id == user_id)
-        )
+        result = await session.execute(select(FamilyMember).where(FamilyMember.user_id == user_id))
         membership = result.scalar_one_or_none()
         if not membership:
             return None, [], False
@@ -41,7 +39,7 @@ async def _get_family_info(user_id: int):
             .order_by(FamilyMember.joined_at)
         )
         members = []
-        for fm, u in result.all():
+        for _fm, u in result.all():
             name = u.username or str(u.id)
             members.append({"user_id": u.id, "name": name, "is_owner": u.id == group.owner_id})
 
@@ -98,9 +96,7 @@ async def family_create_start(callback: CallbackQuery, state: FSMContext):
         await callback.answer()
         return
     await state.set_state(FamilyStates.naming_group)
-    await callback.message.edit_text(
-        "✏️ Введите название группы (например: «Семья», «Мы с Олей»):"
-    )
+    await callback.message.edit_text("✏️ Введите название группы (например: «Семья», «Мы с Олей»):")
     await callback.answer()
 
 
@@ -112,9 +108,7 @@ async def family_create_done(message: Message, state: FSMContext):
         return
 
     async with async_session() as session:
-        result = await session.execute(
-            select(FamilyMember).where(FamilyMember.user_id == message.from_user.id)
-        )
+        result = await session.execute(select(FamilyMember).where(FamilyMember.user_id == message.from_user.id))
         if result.scalar_one_or_none():
             await state.clear()
             await message.answer("Вы уже состоите в группе. Сначала покиньте текущую.")
@@ -129,17 +123,16 @@ async def family_create_done(message: Message, state: FSMContext):
         session.add(group)
         await session.flush()
 
-        session.add(FamilyMember(
-            group_id=group.id,
-            user_id=message.from_user.id,
-        ))
+        session.add(
+            FamilyMember(
+                group_id=group.id,
+                user_id=message.from_user.id,
+            )
+        )
         await session.commit()
 
     await state.clear()
-    await _show_family_menu(
-        message, message.from_user.id,
-        prefix=f"✅ Группа «{name}» создана!"
-    )
+    await _show_family_menu(message, message.from_user.id, prefix=f"✅ Группа «{name}» создана!")
 
 
 @router.callback_query(F.data == "family_join")
@@ -149,9 +142,7 @@ async def family_join_start(callback: CallbackQuery, state: FSMContext):
         await callback.answer()
         return
     await state.set_state(FamilyStates.entering_code)
-    await callback.message.edit_text(
-        "🔗 Введите код приглашения:"
-    )
+    await callback.message.edit_text("🔗 Введите код приглашения:")
     await callback.answer()
 
 
@@ -159,38 +150,33 @@ async def family_join_start(callback: CallbackQuery, state: FSMContext):
 async def family_join_done(message: Message, state: FSMContext):
     code = message.text.strip()
 
-    if not re.match(r'^[A-Za-z0-9_-]{6,30}$', code):
+    if not re.match(r"^[A-Za-z0-9_-]{6,30}$", code):
         await message.answer("❌ Некорректный формат кода.")
         return
 
     async with async_session() as session:
-        result = await session.execute(
-            select(FamilyMember).where(FamilyMember.user_id == message.from_user.id)
-        )
+        result = await session.execute(select(FamilyMember).where(FamilyMember.user_id == message.from_user.id))
         if result.scalar_one_or_none():
             await state.clear()
             await message.answer("Вы уже состоите в группе. Сначала покиньте текущую.")
             return
 
-        result = await session.execute(
-            select(FamilyGroup).where(FamilyGroup.invite_code == code)
-        )
+        result = await session.execute(select(FamilyGroup).where(FamilyGroup.invite_code == code))
         group = result.scalar_one_or_none()
         if not group:
             await message.answer("❌ Группа с таким кодом не найдена. Проверьте код и попробуйте снова.")
             return
 
-        session.add(FamilyMember(
-            group_id=group.id,
-            user_id=message.from_user.id,
-        ))
+        session.add(
+            FamilyMember(
+                group_id=group.id,
+                user_id=message.from_user.id,
+            )
+        )
         await session.commit()
 
     await state.clear()
-    await _show_family_menu(
-        message, message.from_user.id,
-        prefix=f"✅ Вы присоединились к группе «{group.name}»!"
-    )
+    await _show_family_menu(message, message.from_user.id, prefix=f"✅ Вы присоединились к группе «{group.name}»!")
 
 
 async def handle_join_deeplink(message: Message, code: str):
@@ -199,31 +185,30 @@ async def handle_join_deeplink(message: Message, code: str):
         await message.answer(premium_only_message("Семейный бюджет"))
         return
     async with async_session() as session:
-        result = await session.execute(
-            select(FamilyMember).where(FamilyMember.user_id == message.from_user.id)
-        )
+        result = await session.execute(select(FamilyMember).where(FamilyMember.user_id == message.from_user.id))
         if result.scalar_one_or_none():
             await message.answer("Вы уже состоите в группе. Сначала покиньте текущую.")
             return
 
-        result = await session.execute(
-            select(FamilyGroup).where(FamilyGroup.invite_code == code)
-        )
+        result = await session.execute(select(FamilyGroup).where(FamilyGroup.invite_code == code))
         group = result.scalar_one_or_none()
         if not group:
             await message.answer("❌ Ссылка-приглашение недействительна.")
             return
 
-        session.add(FamilyMember(
-            group_id=group.id,
-            user_id=message.from_user.id,
-        ))
+        session.add(
+            FamilyMember(
+                group_id=group.id,
+                user_id=message.from_user.id,
+            )
+        )
         await session.commit()
 
     await message.answer(f"✅ Вы присоединились к группе «{group.name}»!")
 
 
 # Kick member (owner only)
+
 
 @router.callback_query(F.data.startswith("family_kick_"))
 async def family_kick(callback: CallbackQuery):
@@ -235,9 +220,7 @@ async def family_kick(callback: CallbackQuery):
 
     async with async_session() as session:
         # Verify caller is owner
-        result = await session.execute(
-            select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id)
-        )
+        result = await session.execute(select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id))
         my_membership = result.scalar_one_or_none()
         if not my_membership:
             await callback.answer("Вы не в группе.", show_alert=True)
@@ -270,9 +253,7 @@ async def family_kick(callback: CallbackQuery):
 @router.callback_query(F.data == "family_leave")
 async def family_leave(callback: CallbackQuery):
     async with async_session() as session:
-        result = await session.execute(
-            select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id)
-        )
+        result = await session.execute(select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id))
         membership = result.scalar_one_or_none()
         if not membership:
             await callback.answer("Вы не в группе.", show_alert=True)
@@ -282,9 +263,7 @@ async def family_leave(callback: CallbackQuery):
 
         # If owner leaves, disband the group
         if group and group.owner_id == callback.from_user.id:
-            result = await session.execute(
-                select(FamilyMember).where(FamilyMember.group_id == group.id)
-            )
+            result = await session.execute(select(FamilyMember).where(FamilyMember.group_id == group.id))
             all_members = result.scalars().all()
             for m in all_members:
                 await session.delete(m)
@@ -302,12 +281,11 @@ async def family_leave(callback: CallbackQuery):
 
 # Refresh invite code (owner)
 
+
 @router.callback_query(F.data == "family_new_code")
 async def family_new_code(callback: CallbackQuery):
     async with async_session() as session:
-        result = await session.execute(
-            select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id)
-        )
+        result = await session.execute(select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id))
         membership = result.scalar_one_or_none()
         if not membership:
             await callback.answer("Вы не в группе.", show_alert=True)

@@ -5,8 +5,12 @@ import logging
 import httpx
 
 from config import (
-    OPENROUTER_API_KEY, OPENROUTER_BASE_URL, AI_MODEL,
-    GROQ_API_KEY, GROQ_BASE_URL, GROQ_MODEL,
+    AI_MODEL,
+    GROQ_API_KEY,
+    GROQ_BASE_URL,
+    GROQ_MODEL,
+    OPENROUTER_API_KEY,
+    OPENROUTER_BASE_URL,
 )
 
 logger = logging.getLogger(__name__)
@@ -37,9 +41,17 @@ def _get_openrouter_client() -> httpx.AsyncClient:
 
 
 DEFAULT_CATEGORIES = [
-    "Еда", "Транспорт", "Жилье", "Развлечения",
-    "Шоппинг", "Здоровье", "Услуги", "Зарплата",
-    "Перевод мне", "Перевод от меня", "Прочее",
+    "Еда",
+    "Транспорт",
+    "Жилье",
+    "Развлечения",
+    "Шоппинг",
+    "Здоровье",
+    "Услуги",
+    "Зарплата",
+    "Перевод мне",
+    "Перевод от меня",
+    "Прочее",
 ]
 
 
@@ -50,10 +62,7 @@ def _build_prompt(user_categories: list[dict] | None) -> str:
         all_cats_str = ", ".join(c["name"] for c in user_categories)
         income_line = f"Категории доходов: [{', '.join(income_cats)}]." if income_cats else ""
         expense_line = f"Категории расходов: [{', '.join(expense_cats)}]." if expense_cats else ""
-        cat_section = (
-            f"Доступные категории пользователя: [{all_cats_str}].\n"
-            f"{income_line}\n{expense_line}"
-        )
+        cat_section = f"Доступные категории пользователя: [{all_cats_str}].\n{income_line}\n{expense_line}"
     else:
         # Fallback when no DB categories available
         cat_section = (
@@ -65,10 +74,10 @@ def _build_prompt(user_categories: list[dict] | None) -> str:
     return (
         f"Извлеки транзакции из текста. Верни ТОЛЬКО JSON-массив, без обёртки.\n"
         f"{cat_section}\n"
-        f"Категория строго из списка. Если не подходит — \"Прочее\".\n"
+        f'Категория строго из списка. Если не подходит — "Прочее".\n'
         f"income: зарплата, премия, кэшбэк, возврат, получил, перевод мне.\n"
-        f"expense: всё остальное. Перевод кому-то → expense, category=\"Перевод от меня\".\n"
-        f"Входящий перевод → income, category=\"Перевод мне\".\n"
+        f'expense: всё остальное. Перевод кому-то → expense, category="Перевод от меня".\n'
+        f'Входящий перевод → income, category="Перевод мне".\n'
         f"По умолчанию type=expense.\n"
         f"Если в тексте несколько транзакций — верни все.\n"
         f'[{{"amount": число, "category": "строка", "description": "кратко", "type": "expense"|"income"}}]'
@@ -178,10 +187,7 @@ def _build_pdf_prompt(user_categories: list[dict] | None) -> str:
         all_cats_str = ", ".join(c["name"] for c in user_categories)
         income_line = f"Категории доходов: [{', '.join(income_cats)}]." if income_cats else ""
         expense_line = f"Категории расходов: [{', '.join(expense_cats)}]." if expense_cats else ""
-        cat_section = (
-            f"Доступные категории пользователя: [{all_cats_str}].\n"
-            f"{income_line}\n{expense_line}"
-        )
+        cat_section = f"Доступные категории пользователя: [{all_cats_str}].\n{income_line}\n{expense_line}"
     else:
         cat_section = (
             "Категории: [Еда, Транспорт, Жилье, Развлечения, Шоппинг, Здоровье, Услуги, Зарплата, Перевод мне, Перевод от меня, Прочее].\n"
@@ -199,18 +205,19 @@ def _build_pdf_prompt(user_categories: list[dict] | None) -> str:
         '"type": "expense" или "income", "date": "ДД.ММ.ГГГГ"}\n\n'
         "Правила:\n"
         "- amount всегда положительное число\n"
-        "- Списания, покупки, оплаты → type = \"expense\"\n"
-        "- Зачисления, пополнения, зарплата, кэшбэк, возврат → type = \"income\"\n"
-        "- Исходящие переводы (отправка денег) → type = \"expense\", category = \"Перевод от меня\"\n"
-        "- Входящие переводы (получение денег) → type = \"income\", category = \"Перевод мне\"\n"
-        "- Категорию выбирай строго из списка выше. Если не подходит — \"Прочее\"\n"
+        '- Списания, покупки, оплаты → type = "expense"\n'
+        '- Зачисления, пополнения, зарплата, кэшбэк, возврат → type = "income"\n'
+        '- Исходящие переводы (отправка денег) → type = "expense", category = "Перевод от меня"\n'
+        '- Входящие переводы (получение денег) → type = "income", category = "Перевод мне"\n'
+        '- Категорию выбирай строго из списка выше. Если не подходит — "Прочее"\n'
         "- НЕ пропускай транзакции, извлеки ВСЕ\n"
         "- Верни ТОЛЬКО валидный JSON-массив, без markdown-обёртки, без ```json```, просто чистый JSON"
     )
 
 
 async def parse_pdf_transactions(
-    pdf_text: str, user_categories: list[dict] | None = None,
+    pdf_text: str,
+    user_categories: list[dict] | None = None,
 ) -> list[dict] | None:
     """Extract all transactions from bank statement text using AI."""
     # Truncate very long PDFs to avoid token limits

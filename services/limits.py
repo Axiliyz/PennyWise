@@ -13,14 +13,14 @@ Premium: unlimited everything.
 Monthly counters reset automatically on first usage in a new calendar month
 (checked via User.usage_month field in YYYY-MM format).
 """
+
 from datetime import datetime
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.engine import async_session
-from db.models import User, RecurringPayment, QuickTemplate
-from sqlalchemy import select, func
-
+from db.models import QuickTemplate, RecurringPayment, User
 
 # ── Limits ────────────────────────────────────────────────────────────────────
 FREE_AI_LIMIT = 30
@@ -30,8 +30,8 @@ FREE_TEMPLATES_LIMIT = 3
 FREE_HISTORY_MONTHS = 3
 
 # ── Pricing ───────────────────────────────────────────────────────────────────
-PREMIUM_MONTHLY_PRICE = 249    # ₽/мес
-PREMIUM_YEARLY_PRICE = 1890    # ₽/год (экономия 1098 ₽ vs 249×12)
+PREMIUM_MONTHLY_PRICE = 249  # ₽/мес
+PREMIUM_YEARLY_PRICE = 1890  # ₽/год (экономия 1098 ₽ vs 249×12)
 PREMIUM_YEARLY_EFFECTIVE_MONTHLY = PREMIUM_YEARLY_PRICE // 12  # ≈ 157 ₽/мес
 
 
@@ -124,9 +124,7 @@ async def check_recurring_limit(user_id: int) -> tuple[bool, int, int]:
         if is_premium(user):
             return True, 0, 0
         result = await session.execute(
-            select(func.count(RecurringPayment.id)).where(
-                RecurringPayment.user_id == user_id
-            )
+            select(func.count(RecurringPayment.id)).where(RecurringPayment.user_id == user_id)
         )
         count = result.scalar() or 0
         return count < FREE_RECURRING_LIMIT, count, FREE_RECURRING_LIMIT
@@ -139,11 +137,7 @@ async def check_templates_limit(user_id: int) -> tuple[bool, int, int]:
         user = await session.get(User, user_id)
         if is_premium(user):
             return True, 0, 0
-        result = await session.execute(
-            select(func.count(QuickTemplate.id)).where(
-                QuickTemplate.user_id == user_id
-            )
-        )
+        result = await session.execute(select(func.count(QuickTemplate.id)).where(QuickTemplate.user_id == user_id))
         count = result.scalar() or 0
         return count < FREE_TEMPLATES_LIMIT, count, FREE_TEMPLATES_LIMIT
 
@@ -168,9 +162,7 @@ async def get_usage_snapshot(user_id: int) -> dict:
         await session.commit()
 
         result = await session.execute(
-            select(func.count(RecurringPayment.id)).where(
-                RecurringPayment.user_id == user_id
-            )
+            select(func.count(RecurringPayment.id)).where(RecurringPayment.user_id == user_id)
         )
         rec_count = result.scalar() or 0
 
@@ -230,7 +222,4 @@ def templates_limit_message(count: int, limit: int) -> str:
 
 
 def premium_only_message(feature: str) -> str:
-    return (
-        f"💎 Функция «{feature}» доступна только в PennyWise Premium.\n\n"
-        f"{UPGRADE_CTA}"
-    )
+    return f"💎 Функция «{feature}» доступна только в PennyWise Premium.\n\n{UPGRADE_CTA}"

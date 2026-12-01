@@ -3,11 +3,11 @@ from datetime import datetime, timedelta
 from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 
 from config import ADMIN_ID
 from db.engine import async_session
-from db.models import User, Transaction
+from db.models import Transaction, User
 
 router = Router()
 
@@ -24,15 +24,15 @@ async def admin_stats(message: Message):
         month_ago = today - timedelta(days=30)
 
         total = (await session.execute(select(func.count()).select_from(User))).scalar()
-        today_new = (await session.execute(
-            select(func.count()).select_from(User).where(User.created_at >= today)
-        )).scalar()
-        week_new = (await session.execute(
-            select(func.count()).select_from(User).where(User.created_at >= week_ago)
-        )).scalar()
-        month_new = (await session.execute(
-            select(func.count()).select_from(User).where(User.created_at >= month_ago)
-        )).scalar()
+        today_new = (
+            await session.execute(select(func.count()).select_from(User).where(User.created_at >= today))
+        ).scalar()
+        week_new = (
+            await session.execute(select(func.count()).select_from(User).where(User.created_at >= week_ago))
+        ).scalar()
+        month_new = (
+            await session.execute(select(func.count()).select_from(User).where(User.created_at >= month_ago))
+        ).scalar()
         total_txn = (await session.execute(select(func.count()).select_from(Transaction))).scalar()
 
     await message.answer(

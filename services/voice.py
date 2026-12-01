@@ -5,7 +5,7 @@ import tempfile
 
 import httpx
 
-from config import HF_TOKEN, GROQ_API_KEY, GROQ_WHISPER_URL, GROQ_WHISPER_MODEL
+from config import GROQ_API_KEY, GROQ_WHISPER_MODEL, GROQ_WHISPER_URL, HF_TOKEN
 
 logger = logging.getLogger(__name__)
 
@@ -53,9 +53,9 @@ def _load_local_model():
     global _local_model
     if _local_model is None:
         from faster_whisper import WhisperModel
+
         logger.info("Загружаю локальный Whisper small...")
-        _local_model = WhisperModel("small", device="cpu", compute_type="int8",
-                                    download_root="/app/data/whisper")
+        _local_model = WhisperModel("small", device="cpu", compute_type="int8", download_root="/app/data/whisper")
         logger.info("Локальная модель загружена")
     return _local_model
 

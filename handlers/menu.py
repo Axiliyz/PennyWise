@@ -1,19 +1,19 @@
 import io
 from datetime import datetime
 
-from aiogram import Router, F, Bot
+from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import Message, CallbackQuery, BufferedInputFile
+from aiogram.types import BufferedInputFile, CallbackQuery, Message
 from openpyxl import Workbook
-from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from sqlalchemy import select
 
 from db.engine import async_session
-from db.models import User, Transaction, RecurringPayment, FamilyMember
-from keyboards.main import extra_menu_kb, settings_kb
+from db.models import FamilyMember, RecurringPayment, Transaction, User
 from handlers.help import _send_section
 from handlers.import_csv import ImportState
-from utils.helpers import format_amount, family_txn_filter
+from keyboards.main import extra_menu_kb, settings_kb
+from utils.helpers import family_txn_filter, format_amount
 
 router = Router()
 
@@ -29,13 +29,10 @@ async def menu_export(callback: CallbackQuery):
 
     async with async_session() as session:
         user = await session.get(User, callback.from_user.id)
-        currency = user.currency if user else "RUB"
         fm = user.family_mode if user else True
 
         txn_filter = await family_txn_filter(callback.from_user.id, session, family_mode=fm)
-        rows = await session.execute(
-            select(Transaction).where(txn_filter).order_by(Transaction.created_at.desc())
-        )
+        rows = await session.execute(select(Transaction).where(txn_filter).order_by(Transaction.created_at.desc()))
         transactions = rows.scalars().all()
 
     if not transactions:
@@ -49,8 +46,10 @@ async def menu_export(callback: CallbackQuery):
     header_font = Font(bold=True, color="FFFFFF", size=11)
     header_fill = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="solid")
     thin_border = Border(
-        left=Side(style="thin"), right=Side(style="thin"),
-        top=Side(style="thin"), bottom=Side(style="thin"),
+        left=Side(style="thin"),
+        right=Side(style="thin"),
+        top=Side(style="thin"),
+        bottom=Side(style="thin"),
     )
 
     headers = ["Дата", "Тип", "Категория", "Сумма", "Описание"]
@@ -65,7 +64,10 @@ async def menu_export(callback: CallbackQuery):
         type_label = "Доход" if txn.type == "income" else "Расход"
         row_data = [
             txn.created_at.strftime("%d.%m.%Y %H:%M"),
-            type_label, txn.category, txn.amount, txn.description or "",
+            type_label,
+            txn.category,
+            txn.amount,
+            txn.description or "",
         ]
         for col, val in enumerate(row_data, 1):
             cell = ws_raw.cell(row=i, column=col, value=val)
@@ -148,19 +150,20 @@ async def menu_recurring(callback: CallbackQuery):
 
     async with async_session() as session:
         result = await session.execute(
-            select(RecurringPayment).where(
-                RecurringPayment.user_id == callback.from_user.id
-            )
+            select(RecurringPayment).where(RecurringPayment.user_id == callback.from_user.id)
         )
         payments = result.scalars().all()
         user = await session.get(User, callback.from_user.id)
         currency = user.currency if user else "RUB"
 
     if not payments:
-        from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
-        kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="➕ Добавить", callback_data="rec_add")],
-        ])
+        from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="➕ Добавить", callback_data="rec_add")],
+            ]
+        )
         await callback.message.edit_text("🔄 Регулярных платежей пока нет.", reply_markup=kb)
         return
 
@@ -171,6 +174,7 @@ async def menu_recurring(callback: CallbackQuery):
         lines.append(f"{emoji} {p.description or p.category} — {format_amount(p.amount, currency)}{status}")
 
     from handlers.recurring import recurring_list_kb
+
     await callback.message.edit_text(
         "\n".join(lines),
         reply_markup=recurring_list_kb(payments),
@@ -183,9 +187,11 @@ async def menu_budgets(callback: CallbackQuery):
     await callback.answer()
 
     from handlers.budget import _get_budget_data
+
     budgets, expense_cats, currency, in_family, fm = await _get_budget_data(callback.from_user.id)
 
     from keyboards.main import budget_list_kb
+
     if not budgets and not expense_cats:
         await callback.message.edit_text("📊 Нет категорий для бюджетов. Сначала добавь категории расходов.")
         return
@@ -205,16 +211,10 @@ async def menu_settings(callback: CallbackQuery):
         currency = user.currency if user else "RUB"
         has_limit = bool(user and user.monthly_limit)
         limit_str = format_amount(user.monthly_limit, currency) if has_limit else "не задан"
-        fm = await session.execute(
-            select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id)
-        )
+        fm = await session.execute(select(FamilyMember).where(FamilyMember.user_id == callback.from_user.id))
         in_family = fm.scalar_one_or_none() is not None
 
-    text = (
-        "⚙️ <b>Настройки</b>\n\n"
-        f"💱 Валюта: {currency}\n"
-        f"💰 Лимит: {limit_str}/мес"
-    )
+    text = f"⚙️ <b>Настройки</b>\n\n💱 Валюта: {currency}\n💰 Лимит: {limit_str}/мес"
     await callback.message.edit_text(text, reply_markup=settings_kb(currency, has_limit, in_family), parse_mode="HTML")
 
 

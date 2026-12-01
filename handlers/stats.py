@@ -1,14 +1,14 @@
 from datetime import datetime, timedelta
 
-from aiogram import Router, F
-from aiogram.types import Message, CallbackQuery, BufferedInputFile
-from sqlalchemy import select, func
+from aiogram import F, Router
+from aiogram.types import BufferedInputFile, CallbackQuery, Message
+from sqlalchemy import func, select
 
 from db.engine import async_session
-from db.models import User, Transaction, CategoryBudget
-from keyboards.main import stats_period_kb, compare_period_kb
-from services.charts import generate_pie_chart, generate_trend_chart, generate_comparison_chart
-from utils.helpers import format_amount, get_family_ids, family_txn_filter
+from db.models import CategoryBudget, Transaction, User
+from keyboards.main import compare_period_kb, stats_period_kb
+from services.charts import generate_comparison_chart, generate_pie_chart, generate_trend_chart
+from utils.helpers import family_txn_filter, format_amount, get_family_ids
 
 router = Router()
 
@@ -67,9 +67,7 @@ async def _budget_bars(user_id: int, category_totals: dict[str, float], currency
         else:
             icon = "🟢"
 
-        lines.append(
-            f"{icon} {b.category}: {bar} {int(spent)}/{int(limit)} {format_amount(0, currency).split()[-1]}"
-        )
+        lines.append(f"{icon} {b.category}: {bar} {int(spent)}/{int(limit)} {format_amount(0, currency).split()[-1]}")
 
     return "\n".join(lines)
 
@@ -253,8 +251,10 @@ async def stats_compare_callback(callback: CallbackQuery):
         lines = ["\n\n🔍 Топ изменений:"]
         for cat, diff, cur_v, prev_v in deltas[:5]:
             icon = "🔺" if diff > 0 else "🔻"
-            lines.append(f"{icon} {cat}: {format_amount(abs(diff), currency)} "
-                         f"({format_amount(prev_v, currency)} → {format_amount(cur_v, currency)})")
+            lines.append(
+                f"{icon} {cat}: {format_amount(abs(diff), currency)} "
+                f"({format_amount(prev_v, currency)} → {format_amount(cur_v, currency)})"
+            )
         caption += "\n".join(lines)
 
     chart = generate_comparison_chart(cur_totals, prev_totals, cur_label, prev_label, currency)
